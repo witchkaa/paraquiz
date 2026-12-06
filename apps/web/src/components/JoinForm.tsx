@@ -1,9 +1,9 @@
 import { NicknameSchema, PinSchema } from '@paraquiz/shared'
 import { type FormEvent, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { send } from '../lib/connection.ts'
 import { errorMessage } from '../lib/errors.ts'
 import { setPlayerSession } from '../lib/session.ts'
-import { emitWithAck } from '../lib/socket.ts'
 
 interface JoinFormProps {
   initialPin?: string
@@ -31,7 +31,7 @@ export function JoinForm({ initialPin = '', notice = null }: JoinFormProps) {
     }
     setError(null)
     setBusy(true)
-    const res = await emitWithAck('player:join', { pin: cleanPin, nickname: nick.data })
+    const res = await send('player:join', { pin: cleanPin, nickname: nick.data })
     setBusy(false)
     if (!res.ok) {
       setError(errorMessage(res.error))

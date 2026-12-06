@@ -81,13 +81,20 @@ describe('PlayerScreen', () => {
         question: playerQuestion,
         myAnswer: 1,
         score: 1850,
-        lastResult: { correct: true, pointsGained: 950, streak: 2, correctIndex: 1 },
+        lastResult: {
+          correct: true,
+          pointsGained: 950,
+          streak: 2,
+          correctIndex: 1,
+          responseTimeMs: 3240,
+        },
       }),
     )
     expect(visibleScreens()).toEqual(['result-correct'])
     expect(screen.getByTestId('points-gained').textContent).toBe('+950')
     expect(screen.getByTestId('result-correct').textContent).toContain('🔥')
     expect(screen.getByTestId('score').textContent).toBe('1850')
+    expect(screen.getByTestId('response-time').textContent).toBe('Відповідь за 3,2 с')
   })
 
   it('reveal (wrong): cross and +0', () => {
@@ -97,11 +104,18 @@ describe('PlayerScreen', () => {
         questionIndex: 0,
         question: playerQuestion,
         myAnswer: 0,
-        lastResult: { correct: false, pointsGained: 0, streak: 0, correctIndex: 1 },
+        lastResult: {
+          correct: false,
+          pointsGained: 0,
+          streak: 0,
+          correctIndex: 1,
+          responseTimeMs: null,
+        },
       }),
     )
     expect(visibleScreens()).toEqual(['result-wrong'])
     expect(screen.getByTestId('points-gained').textContent).toBe('+0')
+    expect(screen.queryByTestId('response-time')).toBeNull()
   })
 
   it('leaderboard: own score and rank', () => {
