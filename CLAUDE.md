@@ -43,3 +43,6 @@ Real-time classroom quiz game (Kahoot-style). Read `docs/spec.md` (requirements 
 - **Waiting for a pushed state in tests: only look at messages received AFTER the action.** A helper that returns
   "the latest snapshot matching a predicate" matched a stale lobby snapshot and made a rejoin test pass vacuously
   and a kick test flaky (1 in 5). Record an index before acting and search from it. (wave 1, server implementer)
+- **Contract generics: never use `Record<string, never>` as a "no extra fields" default.** `{ ok: true } & Record<string, never>`
+  is uninhabitable (`ok: never`); the v1 server had to work around it. Use `{}` with a biome-ignore, and add a type-level
+  test when adding generic helpers to `packages/shared`. (wave 1, found by the server implementer in the contract written by the orchestrating session)
