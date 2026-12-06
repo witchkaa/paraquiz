@@ -106,6 +106,7 @@ export const QuestionFlagSchema = z.enum([
 export const QuestionAnalyticsSchema = z.object({
   questionIndex: z.number().int(),
   text: z.string(),
+  choices: z.array(z.string()),
   correctIndex: z.number().int(),
   /** players who answered at all */
   responses: z.number().int(),
@@ -118,6 +119,8 @@ export const QuestionAnalyticsSchema = z.object({
   choiceCounts: z.array(z.number().int()),
   upperChoiceCounts: z.array(z.number().int()),
   lowerChoiceCounts: z.array(z.number().int()),
+  /** size of each of the upper / lower groups (g = max(1, round(0.27 N))); null when N < 2 */
+  groupSize: z.number().int().nullable(),
   /** mean effective response time of correct answers, ms */
   meanCorrectTimeMs: z.number().nullable(),
   flags: z.array(QuestionFlagSchema),

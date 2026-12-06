@@ -109,6 +109,7 @@ public final class ItemAnalysis {
             return new QuestionAnalytics(
                     j,
                     question.text(),
+                    question.choices(),
                     question.correctIndex(),
                     responses,
                     difficulty,
@@ -117,6 +118,7 @@ public final class ItemAnalysis {
                     choiceCounts,
                     upperCounts,
                     lowerCounts,
+                    n < 2 ? null : upper.size(),
                     meanCorrectTimeMs(j),
                     flags(question, difficulty, discrimination, upperCounts, lowerCounts));
         }

@@ -16,7 +16,7 @@ export const LIMITS = {
   maxQuestions: 50,
   minTimeLimitSec: 5,
   maxTimeLimitSec: 120,
-  maxPlayersPerRoom: 200,
+  maxPlayersPerRoom: 1000,
 } as const
 
 export const PinSchema = z.string().regex(/^\d{6}$/, 'PIN must be 6 digits')

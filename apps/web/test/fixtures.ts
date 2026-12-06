@@ -52,6 +52,7 @@ export function questionAnalytics(overrides: Partial<QuestionAnalytics> = {}): Q
   return {
     questionIndex: 0,
     text: 'Скільки буде 2 + 2?',
+    choices: ['3', '4', '5', '22'],
     correctIndex: 1,
     responses: 12,
     difficulty: 0.75,
@@ -60,6 +61,7 @@ export function questionAnalytics(overrides: Partial<QuestionAnalytics> = {}): Q
     choiceCounts: [2, 9, 1, 0],
     upperChoiceCounts: [0, 3, 0, 0],
     lowerChoiceCounts: [2, 1, 0, 0],
+    groupSize: 3,
     meanCorrectTimeMs: 3240,
     flags: [],
     ...overrides,

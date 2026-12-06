@@ -9,6 +9,7 @@ import java.util.List;
 public record QuestionAnalytics(
         int questionIndex,
         String text,
+        List<String> choices,
         int correctIndex,
         int responses,
         Double difficulty,
@@ -17,10 +18,12 @@ public record QuestionAnalytics(
         List<Integer> choiceCounts,
         List<Integer> upperChoiceCounts,
         List<Integer> lowerChoiceCounts,
+        Integer groupSize,
         Double meanCorrectTimeMs,
         List<QuestionFlag> flags) {
 
     public QuestionAnalytics {
+        choices = List.copyOf(choices);
         choiceCounts = List.copyOf(choiceCounts);
         upperChoiceCounts = List.copyOf(upperChoiceCounts);
         lowerChoiceCounts = List.copyOf(lowerChoiceCounts);

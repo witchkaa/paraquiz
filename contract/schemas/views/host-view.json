@@ -215,6 +215,12 @@
                   "text": {
                     "type": "string"
                   },
+                  "choices": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "correctIndex": {
                     "type": "integer",
                     "minimum": -9007199254740991,
@@ -267,6 +273,18 @@
                       "maximum": 9007199254740991
                     }
                   },
+                  "groupSize": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "meanCorrectTimeMs": {
                     "type": [
                       "number",
@@ -290,6 +308,7 @@
                 "required": [
                   "questionIndex",
                   "text",
+                  "choices",
                   "correctIndex",
                   "responses",
                   "difficulty",
@@ -298,6 +317,7 @@
                   "choiceCounts",
                   "upperChoiceCounts",
                   "lowerChoiceCounts",
+                  "groupSize",
                   "meanCorrectTimeMs",
                   "flags"
                 ],

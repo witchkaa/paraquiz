@@ -179,7 +179,8 @@ function DistributionRow({ question: q }: { question: QuestionAnalytics }) {
     <tr className="analytics-detail" id={`analytics-detail-${q.questionIndex}`}>
       <td colSpan={8} data-testid={`analytics-detail-${q.questionIndex}`}>
         <p className="muted">
-          Розподіл відповідей у верхній і нижній групах (27 % за кількістю правильних відповідей)
+          Розподіл відповідей у верхній і нижній групах (27 % за кількістю правильних відповідей
+          {q.groupSize !== null ? `, по ${q.groupSize} учасн.` : ''})
         </p>
         <ul className="distribution">
           {Array.from({ length: choices }, (_, i) => {
@@ -195,6 +196,9 @@ function DistributionRow({ question: q }: { question: QuestionAnalytics }) {
               >
                 <span className="distribution__label">
                   <span aria-hidden="true">{style.shape}</span> {choiceLetter(i)}
+                  {q.choices[i] ? (
+                    <span className="distribution__text"> {q.choices[i]}</span>
+                  ) : null}
                   {correct && (
                     <span className="tile-check">
                       {' '}
