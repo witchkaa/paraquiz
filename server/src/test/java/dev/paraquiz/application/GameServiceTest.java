@@ -133,6 +133,21 @@ class GameServiceTest {
     }
 
     @Nested
+    class RoomQueries {
+
+        @Test
+        void findRoomReturnsTheStoredSnapshotOrNothing() {
+            CreatedRoom created = createRoom();
+            ok(service.join(created.pin(), "Ann", CLIENT));
+            assertThat(service.findRoom(created.pin())).hasValueSatisfying(snapshot -> {
+                assertThat(snapshot.players()).hasSize(1);
+                assertThat(snapshot.version()).isEqualTo(store.load(created.pin()).orElseThrow().version());
+            });
+            assertThat(service.findRoom("999999")).isEmpty();
+        }
+    }
+
+    @Nested
     class HostAuthorization {
 
         @Test

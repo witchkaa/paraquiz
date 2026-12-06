@@ -3,6 +3,7 @@ package dev.paraquiz.application;
 import dev.paraquiz.application.port.in.CreatedRoom;
 import dev.paraquiz.application.port.in.GameCommands;
 import dev.paraquiz.application.port.in.JoinedPlayer;
+import dev.paraquiz.application.port.in.RoomQueries;
 import dev.paraquiz.application.port.out.PlayerSession;
 import dev.paraquiz.application.port.out.QuizRepository;
 import dev.paraquiz.application.port.out.RemovalReason;
@@ -32,7 +33,7 @@ import java.util.random.RandomGenerator;
  * <p>Authorization (host token) is checked before taking the lock: it does not touch the room state, and refusing an
  * attacker early keeps the lock free for real commands.
  */
-public final class GameService implements GameCommands {
+public final class GameService implements GameCommands, RoomQueries {
 
     private static final int PIN_SPACE = 1_000_000;
     private static final int MAX_PIN_ATTEMPTS = 1_000;
@@ -183,6 +184,12 @@ public final class GameService implements GameCommands {
             }
             return Result.ok();
         });
+    }
+
+    /** A plain read, without the lock: a snapshot is an immutable value saved atomically. */
+    @Override
+    public Optional<GameRoomSnapshot> findRoom(String pin) {
+        return rooms.store().load(pin);
     }
 
     // ---- recipe -------------------------------------------------------------------------------------------------------

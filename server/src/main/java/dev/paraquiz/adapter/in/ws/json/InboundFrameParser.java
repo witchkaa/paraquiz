@@ -84,6 +84,16 @@ public final class InboundFrameParser {
         return new InboundFrame.Command(type, id.get(), payload);
     }
 
+    /** The id of a frame that will not be validated (rate limited), if it has one. Never throws. */
+    public Optional<Long> idOf(String text) {
+        try {
+            JsonNode root = mapper.readTree(text);
+            return root != null && root.isObject() ? extractId(root) : Optional.empty();
+        } catch (JacksonException malformed) {
+            return Optional.empty();
+        }
+    }
+
     /** The command id if it is a non-negative integer that fits a long, as the contract requires. */
     static Optional<Long> extractId(JsonNode root) {
         JsonNode id = root.path("id");
