@@ -583,9 +583,11 @@ textarea.input {
 }
 
 .pin {
-  font-size: clamp(3.5rem, 9vw, 7rem);
+  /* 6vw keeps six digits inside the lobby card from laptop to projector (9vw overflowed at 1280 px) */
+  font-size: clamp(2.5rem, 6vw, 7rem);
+  max-width: 100%;
   font-weight: 900;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.08em;
   line-height: 1;
   background: var(--surface);
   color: var(--surface-ink);
