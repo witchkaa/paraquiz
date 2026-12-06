@@ -52,3 +52,9 @@ Real-time classroom quiz game (Kahoot-style). Read `docs/spec.md` (requirements 
 - **Parallel branches + Spring: a bean has exactly one owner.** The ws branch made `QuizRepository` profile-independent
   while the redis branch's test defined its own; each branch was green, the merge was not (duplicate bean).
   When briefing parallel agents, name the owner of every shared bean and every shared config file. (wave 3 merge)
+- **"Works in tests" ≠ failover.** Unit/integration tests killed an instance politely (context close). A real
+  `docker kill` sends no TCP RST: browsers kept half-open sockets, nginx waited 60 s to connect to the dead upstream,
+  and an answer sent at the moment of the crash was lost. Any change to connection handling must pass
+  `FAILOVER=1 E2E_PORT=8080 npx playwright test e2e/failover.spec.ts` against `docker compose`. (integration)
+- **Never claim a performance number that was not measured.** NFR-4 failed on the first 1000-player run
+  (p95 228 ms). Results live in `docs/loadtest/`; README numbers must link to a file there. (integration)
