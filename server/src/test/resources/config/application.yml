@@ -1,0 +1,3 @@
+# Overrides for every Spring test context (Spring Boot also reads classpath:/config/application.yml).
+paraquiz:
+  data-dir: build/test-data/quizzes
