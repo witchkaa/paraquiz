@@ -3,7 +3,7 @@ paths:
   - "apps/web/**"
 ---
 # Web rules
-- One socket per tab: `src/lib/socket.ts`. Components subscribe through hooks (`useHostGame`, `usePlayerGame`).
+- One WebSocket per tab: `src/lib/connection.ts` (envelopes, ack by id, reconnect with backoff, sys:pong). Validate inbound with the shared zod `ServerMessageSchema`. Components subscribe through hooks (`useHostGame`, `usePlayerGame`).
 - Components render from the latest `HostView` / `PlayerView` only. No game logic on the client.
 - Countdown = `endsAt - (Date.now() + skew)`, where `skew = view.serverNow - Date.now()` at receive time.
 - Player screens are mobile-first (360 px). Answer buttons: big, colored, shape icon + color (not color only — a11y).

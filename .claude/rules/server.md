@@ -1,11 +1,14 @@
 ---
 paths:
-  - "apps/server/**"
+  - "server/**"
 ---
-# Server rules
-- `src/domain/` must not import `socket.io`, `express`, `node:fs` or timers. It receives a `Clock` and returns state.
-- `src/transport/` owns timers (`setTimeout` for round end) and must clear them when a room is removed.
-- Every socket handler: `const parsed = Schema.safeParse(payload); if (!parsed.success) return ack({ ok: false, error: 'INVALID_PAYLOAD' })`.
-  Also guard against a missing/non-function `ack` argument.
-- Tokens: `crypto.randomBytes(24).toString('base64url')`. PINs: 6 digits, unique among live rooms.
-- Integration tests spin up a real server on port 0 and use `socket.io-client`.
+# Server rules (Java)
+- `dev.paraquiz.domain` imports only `java.*`. No Spring, no Jackson annotations, no I/O, no clocks other than the injected `InstantSource`.
+- `dev.paraquiz.application` imports only `domain` and `java.*`; it declares ports in `application.port.in` / `application.port.out`.
+- Adapters never import each other. Spring annotations only in `adapter..` and `config..`. `ArchitectureTest` enforces this.
+- Every inbound WebSocket message is validated against `classpath:contract/...` JSON Schema BEFORE mapping to a record.
+  Invalid → `ack { ok:false, error:"INVALID_PAYLOAD" }`; never let an exception close the socket.
+- Domain errors are values (`Result` with `ErrorCode`), not exceptions.
+- Tokens: `SecureRandom` 24 bytes, base64url. Compare with `MessageDigest.isEqual`.
+- Integration tests: `@SpringBootTest(webEnvironment = RANDOM_PORT)` + JDK `java.net.http.WebSocket` client. Redis tests use Testcontainers.
+- Compile is `-Xlint:all -Werror`: no raw types, no unchecked casts, no deprecated APIs.
