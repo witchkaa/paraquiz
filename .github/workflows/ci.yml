@@ -34,7 +34,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: "25"
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew -p server check
       - uses: actions/upload-artifact@v4
@@ -56,7 +56,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: "25"
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
