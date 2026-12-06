@@ -32,8 +32,12 @@ dependencies {
 }
 
 // The JSON Schema contract (generated from packages/shared) is the single source of truth (ADR-0014).
+// The built web client (npm run build -w @paraquiz/web), when present, is served from the same jar (NFR-7).
+val webDist = rootProject.file("apps/web/dist")
 tasks.processResources {
     from(rootProject.file("contract/schemas")) { into("contract") }
+    from(webDist) { into("static") }
+    inputs.files(webDist).withPropertyName("webDist").optional()
 }
 
 tasks.withType<JavaCompile>().configureEach {
