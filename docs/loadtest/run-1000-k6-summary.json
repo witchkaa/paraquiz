@@ -1,0 +1,131 @@
+{
+    "root_group": {
+        "groups": {},
+        "checks": {
+                "upgraded to websocket": {
+                    "name": "upgraded to websocket",
+                    "path": "::upgraded to websocket",
+                    "id": "ea032bfc35c67fa01825b46608464e43",
+                    "passes": 1000,
+                    "fails": 0
+                }
+            },
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "metrics": {
+        "iteration_duration": {
+            "p(90)": 38207.2912975,
+            "p(95)": 38215.8007031,
+            "avg": 38108.05389310699,
+            "min": 37924.706684,
+            "med": 38136.4590385,
+            "max": 38240.037434
+        },
+        "ws_msgs_received": {
+            "count": 1442923,
+            "rate": 37725.60130238308
+        },
+        "data_received": {
+            "count": 741146367,
+            "rate": 19377466.67573508
+        },
+        "ws_msgs_sent": {
+            "count": 27000,
+            "rate": 705.9221006002006
+        },
+        "vus": {
+            "max": 1000,
+            "value": 1000,
+            "min": 1000
+        },
+        "checks": {
+            "passes": 1000,
+            "fails": 0,
+            "value": 1
+        },
+        "vus_max": {
+            "value": 1000,
+            "min": 1000,
+            "max": 1000
+        },
+        "iterations": {
+            "count": 1000,
+            "rate": 26.145262985192613
+        },
+        "data_sent": {
+            "count": 1972893,
+            "rate": 51581.80632664561
+        },
+        "answer_ack_ms": {
+            "avg": 92.13533333333334,
+            "min": 2,
+            "med": 67,
+            "max": 1915,
+            "p(90)": 162,
+            "p(95)": 228,
+            "thresholds": {
+                "p(95)<150": true
+            }
+        },
+        "ws_connecting": {
+            "p(90)": 242.5686631,
+            "p(95)": 253.6058798,
+            "avg": 164.91663175699995,
+            "min": 40.5545,
+            "med": 203.145354,
+            "max": 263.007751
+        },
+        "players_finished": {
+            "count": 1000,
+            "rate": 26.145262985192613
+        },
+        "ws_session_duration": {
+            "avg": 38107.997040799,
+            "min": 37924.639309,
+            "med": 38136.434080499996,
+            "max": 38239.961976,
+            "p(90)": 38207.1848017,
+            "p(95)": 38215.783545399994
+        },
+        "ws_sessions": {
+            "count": 1000,
+            "rate": 26.145262985192613
+        },
+        "answers_rejected": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count<10": false
+            }
+        },
+        "question_fanout_ms": {
+            "min": 2,
+            "med": 17,
+            "max": 60,
+            "p(90)": 31,
+            "p(95)": 41,
+            "avg": 18.654333333333334,
+            "thresholds": {
+                "p(95)<500": false
+            }
+        },
+        "join_ack_ms": {
+            "min": 5,
+            "med": 791,
+            "max": 1980,
+            "p(90)": 1608.5,
+            "p(95)": 1729.1999999999998,
+            "avg": 839.087
+        },
+        "ws_session_ok": {
+            "fails": 0,
+            "passes": 1000,
+            "thresholds": {
+                "rate>0.99": false
+            },
+            "value": 1
+        }
+    }
+}
