@@ -28,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -48,13 +49,18 @@ class RedisAdaptersConfigTest {
     static void redis(DynamicPropertyRegistry registry) {
         registry.add("spring.data.redis.host", REDIS::getRedisHost);
         registry.add("spring.data.redis.port", REDIS::getRedisPort);
+        registry.add("paraquiz.data-dir", () -> System.getProperty("java.io.tmpdir") + "/paraquiz-redis-config-test");
     }
 
-    /** The quiz repository is profile-independent and not part of this config; tests bring their own. */
+    /**
+     * The file-based quiz repository is profile-independent; this test pins a known quiz in memory instead.
+     * {@code @Primary} because QuizStorageConfig also defines one (both branches were built in parallel).
+     */
     @TestConfiguration(proxyBeanMethods = false)
     static class Quizzes {
         @Bean
-        QuizRepository quizRepository() {
+        @Primary
+        QuizRepository testQuizRepository() {
             return new InMemoryQuizRepository(List.of(TestQuizzes.sample()));
         }
     }
