@@ -153,6 +153,7 @@ class ViewProjectionTest {
                     game.nextOk(); // next question
                 }
             }
+            game.nextOk(); // reveal of the last question -> finished
             assertThat(game.room().hostView().phase()).isEqualTo(Phase.FINISHED);
         }
 

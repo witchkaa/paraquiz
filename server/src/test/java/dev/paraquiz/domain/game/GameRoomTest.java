@@ -1433,7 +1433,8 @@ class GameRoomTest {
             AnswerResult result = game.player(0).view().lastResult();
             assertThat(result.correct()).isFalse();
             assertThat(result.pointsGained()).isZero();
-            assertThat(result.responseTimeMs()).isZero();
+            // effective elapsed = 1000 ms - 500 ms compensation
+            assertThat(result.responseTimeMs()).isEqualTo(500L);
         }
     }
 
@@ -1601,8 +1602,7 @@ class GameRoomTest {
             ok(game.room().kick(game.id(2)));
             ok(game.room().start());
             game.answerOk(0, 0, Q0_CORRECT);
-            game.answerOk(1, 0, Q0_WRONG);
-            game.nextOk(); // reveal
+            game.answerOk(1, 0, Q0_WRONG); // both answered -> auto reveal (FR-11)
             game.nextOk(); // leaderboard
             game.nextOk(); // Q1
             game.nextOk(); // reveal
