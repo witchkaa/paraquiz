@@ -6,6 +6,8 @@ import dev.paraquiz.adapter.out.redis.RedisRoomEventBus;
 import dev.paraquiz.adapter.out.redis.RedisRoomLock;
 import dev.paraquiz.adapter.out.redis.RedisRoomStore;
 import dev.paraquiz.adapter.out.redis.RedisTokenRegistry;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -50,8 +52,14 @@ public class RedisAdaptersConfig {
         return new RedisTokenRegistry(redis);
     }
 
+    /**
+     * Join attempts per client IP per minute (ADR-0012). Configurable because a load test drives hundreds of
+     * players from one IP; production keeps the default of {@value RedisJoinRateLimiter#DEFAULT_LIMIT}.
+     */
     @Bean
-    RedisJoinRateLimiter joinRateLimiter(StringRedisTemplate redis) {
-        return new RedisJoinRateLimiter(redis);
+    RedisJoinRateLimiter joinRateLimiter(
+            StringRedisTemplate redis,
+            @Value("${paraquiz.join-rate-limit-per-minute:" + RedisJoinRateLimiter.DEFAULT_LIMIT + "}") int limit) {
+        return new RedisJoinRateLimiter(redis, limit, Duration.ofMinutes(1));
     }
 }

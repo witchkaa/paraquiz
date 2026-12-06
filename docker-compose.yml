@@ -14,8 +14,10 @@ services:
     build: .
     environment:
       SPRING_PROFILES_ACTIVE: redis
-      SPRING_DATA_REDIS_HOST: redis
+      REDIS_HOST: redis
       INSTANCE_ID: server-1
+      ALLOWED_ORIGINS: http://localhost:8080
+      JOIN_RATE_LIMIT_PER_MINUTE: ${JOIN_RATE_LIMIT_PER_MINUTE:-20}
       DATA_DIR: /data/quizzes
     volumes:
       - quizzes:/data
@@ -28,8 +30,10 @@ services:
     <<: *server
     environment:
       SPRING_PROFILES_ACTIVE: redis
-      SPRING_DATA_REDIS_HOST: redis
+      REDIS_HOST: redis
       INSTANCE_ID: server-2
+      ALLOWED_ORIGINS: http://localhost:8080
+      JOIN_RATE_LIMIT_PER_MINUTE: ${JOIN_RATE_LIMIT_PER_MINUTE:-20}
       DATA_DIR: /data/quizzes
 
   nginx:
