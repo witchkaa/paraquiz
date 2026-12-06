@@ -40,3 +40,6 @@ Real-time classroom quiz game (Kahoot-style). Read `docs/spec.md` (requirements 
 - **Partial worktrees are not green by design.** When the server and web branches are built in parallel, each worktree
   lacks the other's sources, so root `npm run check` fails (TS18003 "No inputs were found"). Verify your own workspace
   with per-workspace commands and say so in the report — do NOT add placeholder files to someone else's workspace. (wave 1, both implementers)
+- **Waiting for a pushed state in tests: only look at messages received AFTER the action.** A helper that returns
+  "the latest snapshot matching a predicate" matched a stale lobby snapshot and made a rejoin test pass vacuously
+  and a kick test flaky (1 in 5). Record an index before acting and search from it. (wave 1, server implementer)
