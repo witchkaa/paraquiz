@@ -44,6 +44,8 @@ final class Connection {
 
     // outbox thread
     private long lastVersionSent = -1;
+    /** What the player's screen shows now, without the clock field; see {@link #samePlayerScreen}. */
+    private PlayerView lastPlayerViewSent;
     private final AtomicReference<RoomProjection> pendingState = new AtomicReference<>();
 
     /** When this connection was first sent the running question (ADR-0012 {@code sentAt}). */
@@ -131,6 +133,7 @@ final class Connection {
         binding = Objects.requireNonNull(newBinding, "newBinding");
         outbox.execute(() -> {
             lastVersionSent = -1;
+            lastPlayerViewSent = null;
             delivery = null;
         });
     }
@@ -189,11 +192,34 @@ final class Connection {
                 if (view.isEmpty()) {
                     return;
                 }
-                write(Outbound.playerState(view.get()));
-                rememberDelivery(view.get());
+                if (!samePlayerScreen(lastPlayerViewSent, view.get())) {
+                    write(Outbound.playerState(view.get()));
+                    lastPlayerViewSent = view.get();
+                    rememberDelivery(view.get());
+                }
             }
         }
         lastVersionSent = projection.version();
+    }
+
+    /**
+     * True when re-sending would not change anything on the player's phone.
+     *
+     * <p>Why: every answer in a room bumps the room version, and the first version of this adapter pushed a fresh
+     * {@code player:state} to EVERY player for EVERY answer, although during a question only the answering player's own
+     * view changes (ADR-0004 already said so). With 1000 players that was ~1.4 M frames per game and p95 answer ack of
+     * 228 ms. {@code serverNow} is ignored (it changes every millisecond and is only used for clock-skew correction);
+     * {@code totalPlayers} is ignored in the lobby, where the phone does not show it, so N joins no longer cost N² frames.
+     */
+    static boolean samePlayerScreen(PlayerView previous, PlayerView next) {
+        if (previous == null) {
+            return false;
+        }
+        int total = next.phase() == Phase.LOBBY ? previous.totalPlayers() : next.totalPlayers();
+        PlayerView normalised = new PlayerView(next.role(), next.pin(), next.phase(), next.quizTitle(),
+                previous.serverNow(), next.playerId(), next.nickname(), next.score(), next.rank(), total,
+                next.questionIndex(), next.totalQuestions(), next.question(), next.myAnswer(), next.lastResult());
+        return normalised.equals(previous);
     }
 
     private void rememberDelivery(PlayerView view) {
