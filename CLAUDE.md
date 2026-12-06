@@ -49,3 +49,6 @@ Real-time classroom quiz game (Kahoot-style). Read `docs/spec.md` (requirements 
 - **API sketches in a task must compile.** The orchestrator specified `record Err<T>(ErrorCode error)` next to
   `Optional<ErrorCode> error()` on the same interface — impossible in Java. Both agents hit it independently.
   When writing a Java API into a prompt, compile it as stubs first. (wave 2)
+- **Parallel branches + Spring: a bean has exactly one owner.** The ws branch made `QuizRepository` profile-independent
+  while the redis branch's test defined its own; each branch was green, the merge was not (duplicate bean).
+  When briefing parallel agents, name the owner of every shared bean and every shared config file. (wave 3 merge)
