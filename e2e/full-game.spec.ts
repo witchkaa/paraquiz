@@ -31,7 +31,7 @@ async function joinAsPlayer(browser: Browser, pin: string, nickname: string) {
 }
 
 const scoreOf = async (page: Page) =>
-  Number((await page.getByTestId('score').innerText()).replace(/\D/g, ''))
+  Number(((await page.getByTestId('score').textContent()) ?? '').replace(/\D/g, ''))
 
 test('full game: host and three players, reload mid-game, podium and analytics', async ({
   browser,
@@ -45,7 +45,7 @@ test('full game: host and three players, reload mid-game, podium and analytics',
   // Host starts the quiz and gets a PIN
   await host.goto('/host')
   await host.getByTestId(`start-quiz-${quiz.id}`).click()
-  const pin = (await host.getByTestId('pin').innerText()).replace(/\D/g, '')
+  const pin = ((await host.getByTestId('pin').textContent()) ?? '').replace(/\D/g, '')
   expect(pin).toMatch(/^\d{6}$/)
 
   const players: { context: BrowserContext; page: Page }[] = []
