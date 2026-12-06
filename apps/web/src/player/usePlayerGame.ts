@@ -82,7 +82,12 @@ export function usePlayerGame(pin: string): PlayerGame {
       const questionIndex = view.questionIndex
       setSentFor(questionIndex)
       setError(null)
-      const res = await send('player:answer', { pin, questionIndex, choiceIndex })
+      const payload = { pin, questionIndex, choiceIndex }
+      let res = await send('player:answer', payload)
+      // Failover (NFR-9): a tap that hits a dying server instance resolves NETWORK. Retry once: the connection
+      // queues it until the socket is back and player:rejoin has run (onOpen hooks go first). Safe because the
+      // server answers a duplicate with ALREADY_ANSWERED. Found by e2e/failover.spec.ts.
+      if (!res.ok && res.error === 'NETWORK') res = await send('player:answer', payload)
       if (res.ok || res.error === 'ALREADY_ANSWERED') return
       setSentFor(null)
       setError(errorMessage(res.error))
