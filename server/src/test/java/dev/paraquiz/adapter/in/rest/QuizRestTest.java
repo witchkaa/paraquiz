@@ -11,7 +11,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import tools.jackson.databind.JsonNode;
@@ -31,9 +30,6 @@ class QuizRestTest {
 
     @LocalServerPort
     int port;
-
-    @Value("${paraquiz.instance-id}")
-    String instanceId;
 
     record Response(int status, JsonNode body) {}
 
@@ -59,7 +55,10 @@ class QuizRestTest {
         Response health = get("/api/health");
         assertThat(health.status()).isEqualTo(200);
         assertThat(health.body().get("ok").booleanValue()).isTrue();
-        assertThat(health.body().get("instance").stringValue()).isEqualTo(instanceId);
+        // ${random.uuid} is re-evaluated on every resolution, so compare two answers, not the property
+        String instance = health.body().get("instance").stringValue();
+        assertThat(instance).isNotBlank();
+        assertThat(get("/api/health").body().get("instance").stringValue()).isEqualTo(instance);
     }
 
     @Nested
