@@ -2,7 +2,6 @@ package dev.paraquiz.config;
 
 import dev.paraquiz.adapter.out.memory.InMemoryDeadlineScheduler;
 import dev.paraquiz.adapter.out.memory.InMemoryJoinRateLimiter;
-import dev.paraquiz.adapter.out.memory.InMemoryQuizRepository;
 import dev.paraquiz.adapter.out.memory.InMemoryRoomEventBus;
 import dev.paraquiz.adapter.out.memory.InMemoryRoomLock;
 import dev.paraquiz.adapter.out.memory.InMemoryRoomStore;
@@ -14,7 +13,7 @@ import org.springframework.context.annotation.Profile;
 
 /**
  * Profile {@code memory} (the default): one instance, no Redis, everything in the JVM. Good for development and the
- * demo on a laptop; rooms are lost on restart.
+ * demo on a laptop; rooms are lost on restart. Quizzes are stored in files in every profile ({@link QuizStorageConfig}).
  */
 @Configuration(proxyBeanMethods = false)
 @Profile("memory")
@@ -48,11 +47,5 @@ public class MemoryAdaptersConfig {
     @Bean
     InMemoryJoinRateLimiter joinRateLimiter(InstantSource clock) {
         return new InMemoryJoinRateLimiter(clock);
-    }
-
-    /** Until the JSON-file adapter (T13) exists; it will replace this bean in every profile. */
-    @Bean
-    InMemoryQuizRepository quizRepository() {
-        return new InMemoryQuizRepository();
     }
 }

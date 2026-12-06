@@ -10,8 +10,8 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Quizzes in memory, oldest first. A stand-in until the JSON-file adapter ({@code adapter.out.file}, T13) exists, and a
- * fast fake for use-case tests. Not durable: FR-3 needs the file adapter.
+ * Quizzes in memory, oldest first. A fast fake for use-case tests; not wired in any profile, because FR-3 needs the
+ * durable file adapter ({@code adapter.out.file.FileQuizRepository}).
  */
 public final class InMemoryQuizRepository implements QuizRepository {
 
