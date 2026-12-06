@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -34,6 +35,8 @@ final class TestSocket implements WebSocket.Listener, AutoCloseable {
     private final List<JsonNode> frames = new CopyOnWriteArrayList<>();
     private final StringBuilder partial = new StringBuilder();
     private final AtomicLong ids = new AtomicLong();
+    /** Command type of every id sent through {@link #send}, so acks can be checked against their own schema. */
+    final Map<Long, String> sentTypes = new ConcurrentHashMap<>();
     final CompletableFuture<Integer> closeCode = new CompletableFuture<>();
     private volatile boolean autoPong = true;
     private WebSocket socket;
@@ -102,6 +105,7 @@ final class TestSocket implements WebSocket.Listener, AutoCloseable {
     /** Sends a command and returns its id. */
     long send(String type, Map<String, ?> payload) {
         long id = ids.incrementAndGet();
+        sentTypes.put(id, type);
         sendRaw(JSON.writeValueAsString(Map.of("type", type, "id", id, "payload", payload)));
         return id;
     }

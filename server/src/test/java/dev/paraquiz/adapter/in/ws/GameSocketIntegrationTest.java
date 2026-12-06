@@ -3,11 +3,15 @@ package dev.paraquiz.adapter.in.ws;
 import static dev.paraquiz.adapter.in.ws.GameFixture.ok;
 import static dev.paraquiz.adapter.in.ws.TestSocket.phase;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.paraquiz.adapter.in.ws.GameFixture.Host;
 import dev.paraquiz.adapter.in.ws.GameFixture.Player;
 import dev.paraquiz.application.port.in.QuizCommands;
 import dev.paraquiz.domain.quiz.Quiz;
+import java.net.http.WebSocketHandshakeException;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -30,7 +34,7 @@ class GameSocketIntegrationTest {
     QuizCommands quizCommands;
 
     Quiz quiz;
-    final List<TestSocket> sockets = new java.util.ArrayList<>();
+    final List<TestSocket> sockets = new ArrayList<>();
 
     @BeforeEach
     void createQuiz() {
@@ -142,6 +146,213 @@ class GameSocketIntegrationTest {
             }
             assertThat(ann.socket().raw).anyMatch(f -> f.contains("\"phase\":\"question\""));
         }
+    }
+
+    @Nested
+    class Nfr3BadFramesKeepTheServerAlive {
+
+        @Test
+        void garbageIsIgnoredAndTheSocketStaysUsable() {
+            TestSocket socket = TestSocket.connect(port);
+            sockets.add(socket);
+            int mark = socket.mark();
+            socket.sendRaw("this is not json");
+            socket.sendRaw("[1,2,3]");
+            socket.sendRaw("{\"type\":\"host:create\"}");
+            JsonNode ack = socket.request("host:create", Map.of("quizId", quiz.id()));
+            assertThat(ok(ack)).isTrue();
+            assertThat(socket.framesSince(mark)).noneMatch(f -> f.path("result").path("ok").isBoolean()
+                    && !f.path("result").path("ok").booleanValue());
+        }
+
+        @Test
+        void anUnknownTypeIsAnsweredWithInvalidPayload() {
+            TestSocket socket = TestSocket.connect(port);
+            sockets.add(socket);
+            int mark = socket.mark();
+            socket.sendRaw("{\"type\":\"admin:drop\",\"id\":77,\"payload\":{}}");
+            JsonNode result = socket.awaitAck(mark, 77);
+            assertThat(result.get("ok").booleanValue()).isFalse();
+            assertThat(result.get("error").stringValue()).isEqualTo("INVALID_PAYLOAD");
+            assertThat(socket.isOpen()).isTrue();
+        }
+
+        @Test
+        void anInvalidPayloadIsAnsweredWithInvalidPayloadAndAReason() {
+            TestSocket socket = TestSocket.connect(port);
+            sockets.add(socket);
+            JsonNode result = socket.request("player:join", Map.of("pin", "12345", "nickname", "Ann"));
+            assertThat(result.get("error").stringValue()).isEqualTo("INVALID_PAYLOAD");
+            assertThat(result.get("message").stringValue()).contains("pin");
+            assertThat(socket.isOpen()).isTrue();
+        }
+
+        @Test
+        void anOversizedFrameClosesThatSocketWith1009Only() {
+            TestSocket socket = TestSocket.connect(port);
+            sockets.add(socket);
+            socket.sendRaw("{\"type\":\"player:join\",\"id\":1,\"payload\":{\"pin\":\"123456\",\"nickname\":\""
+                    + "x".repeat(5000) + "\"}}");
+            assertThat(socket.awaitClose()).isEqualTo(1009);
+
+            TestSocket next = TestSocket.connect(port);
+            sockets.add(next);
+            assertThat(ok(next.request("host:create", Map.of("quizId", quiz.id())))).isTrue();
+        }
+
+        @Test
+        void anAnswerFromAnUnboundSocketIsNotAuthorized() {
+            Host host = host();
+            TestSocket stranger = TestSocket.connect(port);
+            sockets.add(stranger);
+            JsonNode result = stranger.request(
+                    "player:answer", Map.of("pin", host.pin(), "questionIndex", 0, "choiceIndex", 0));
+            assertThat(result.get("error").stringValue()).isEqualTo("NOT_AUTHORIZED");
+        }
+
+        @Test
+        void aPlayerCannotAnswerInAnotherRoom() {
+            Host first = host();
+            Host second = host();
+            Player ann = join(first, "Ann");
+            JsonNode result = ann.socket().request(
+                    "player:answer", Map.of("pin", second.pin(), "questionIndex", 0, "choiceIndex", 0));
+            assertThat(result.get("error").stringValue()).isEqualTo("NOT_AUTHORIZED");
+        }
+    }
+
+    @Nested
+    class Nfr11RateLimit {
+
+        private static String unknownFrame(int id) {
+            return "{\"type\":\"x:y\",\"id\":" + id + ",\"payload\":{}}";
+        }
+
+        @Test
+        void aBurstOverFortyIsAnsweredWithRateLimitedAndTheSocketSurvives() {
+            TestSocket socket = TestSocket.connect(port);
+            sockets.add(socket);
+            int mark = socket.mark();
+            for (int id = 1; id <= 43; id++) {
+                socket.sendRaw(unknownFrame(id));
+            }
+            JsonNode last = socket.awaitAck(mark, 43);
+            assertThat(last.get("error").stringValue()).isEqualTo("RATE_LIMITED");
+            assertThat(socket.awaitAck(mark, 1).get("error").stringValue()).isEqualTo("INVALID_PAYLOAD");
+            assertThat(socket.isOpen()).isTrue();
+        }
+
+        @Test
+        void aSustainedFloodClosesTheSocketWith1008() {
+            TestSocket socket = TestSocket.connect(port);
+            sockets.add(socket);
+            for (int id = 1; id <= 60 && !socket.closeCode.isDone(); id++) {
+                try {
+                    socket.sendRaw(unknownFrame(id));
+                } catch (RuntimeException closedMeanwhile) {
+                    break;
+                }
+            }
+            assertThat(socket.awaitClose()).isEqualTo(1008);
+        }
+    }
+
+    @Nested
+    class Fr7Kick {
+
+        @Test
+        void aKickedPlayerIsToldAndDetachedAndTheHostSeesTheShorterList() {
+            Host host = host();
+            Player ann = join(host, "Ann");
+            Player bob = join(host, "Bob");
+            int bobMark = bob.socket().mark();
+            int hostMark = host.socket().mark();
+
+            JsonNode kicked = host.socket().request("host:kick", Map.of(
+                    "pin", host.pin(), "hostToken", host.hostToken(), "playerId", bob.playerId()));
+            assertThat(ok(kicked)).isTrue();
+
+            JsonNode removed = bob.socket().await(bobMark, f -> "player:removed".equals(f.path("type").stringValue("")));
+            assertThat(removed.get("payload").get("reason").stringValue()).isEqualTo("KICKED");
+            host.socket().awaitState(hostMark, "host:state", p -> p.get("players").size() == 1
+                    && p.get("players").get(0).get("id").stringValue().equals(ann.playerId()));
+
+            JsonNode answer = bob.answer(0, 0);
+            assertThat(answer.get("error").stringValue()).isEqualTo("NOT_AUTHORIZED");
+            JsonNode rejoin = bob.socket().request(
+                    "player:rejoin", Map.of("pin", host.pin(), "sessionToken", bob.sessionToken()));
+            assertThat(rejoin.get("error").stringValue()).isEqualTo("NOT_AUTHORIZED");
+            assertThat(bob.socket().framesSince(bobMark)).filteredOn(f -> "player:state".equals(f.path("type")
+                            .stringValue("")))
+                    .allMatch(f -> f.get("payload").get("totalPlayers").intValue() == 2);
+        }
+    }
+
+    @Nested
+    class Fr16Rejoin {
+
+        @Test
+        void aPlayerWhoReconnectsKeepsTheirScoreAndIsShownConnectedAgain() {
+            Host host = host();
+            Player ann = join(host, "Ann");
+            Player bob = join(host, "Bob");
+            int hostMark = host.socket().mark();
+            host.command("host:start");
+            host.socket().awaitState(hostMark, "host:state", phase("question"));
+            hostMark = host.socket().mark();
+            ann.answer(0, 1);
+            bob.answer(0, 0);
+            host.socket().awaitState(hostMark, "host:state", phase("reveal"));
+
+            int annScore = host.socket().awaitState(0, "host:state", phase("reveal")).get("players").get(0)
+                    .get("score").intValue();
+            assertThat(annScore).isPositive();
+
+            hostMark = host.socket().mark();
+            ann.socket().close();
+            host.socket().awaitState(hostMark, "host:state", p -> !p.get("players").get(0).get("connected")
+                    .booleanValue());
+
+            TestSocket again = TestSocket.connect(port);
+            sockets.add(again);
+            int mark = again.mark();
+            hostMark = host.socket().mark();
+            JsonNode rejoined = again.request(
+                    "player:rejoin", Map.of("pin", host.pin(), "sessionToken", ann.sessionToken()));
+            assertThat(ok(rejoined)).isTrue();
+            assertThat(rejoined.get("playerId").stringValue()).isEqualTo(ann.playerId());
+            JsonNode view = again.awaitState(mark, "player:state", phase("reveal"));
+            assertThat(view.get("score").intValue()).isEqualTo(annScore);
+            assertThat(view.get("lastResult").get("correct").booleanValue()).isTrue();
+            host.socket().awaitState(hostMark, "host:state", p -> p.get("players").get(0).get("connected")
+                    .booleanValue());
+        }
+
+        @Test
+        void closingAnOldSocketAfterARejoinDoesNotMarkThePlayerDisconnected() throws Exception {
+            Host host = host();
+            Player ann = join(host, "Ann");
+            TestSocket again = TestSocket.connect(port);
+            sockets.add(again);
+            assertThat(ok(again.request(
+                    "player:rejoin", Map.of("pin", host.pin(), "sessionToken", ann.sessionToken())))).isTrue();
+            int hostMark = host.socket().mark();
+            ann.socket().close();
+            host.socket().assertNone(hostMark, f -> "host:state".equals(f.path("type").stringValue(""))
+                    && !f.get("payload").get("players").get(0).get("connected").booleanValue(),
+                    Duration.ofMillis(300));
+        }
+    }
+
+    @Test
+    void aForeignOriginIsRefusedWith403AndAConfiguredOneIsAccepted() {
+        assertThatThrownBy(() -> TestSocket.connect(port, Map.of("Origin", "https://evil.example")))
+                .cause()
+                .isInstanceOfSatisfying(WebSocketHandshakeException.class, e ->
+                        assertThat(e.getResponse().statusCode()).isEqualTo(403));
+        TestSocket allowed = TestSocket.connect(port, Map.of("Origin", "http://localhost:5173"));
+        sockets.add(allowed);
+        assertThat(allowed.isOpen()).isTrue();
     }
 
     @Test
