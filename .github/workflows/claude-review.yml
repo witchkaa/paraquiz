@@ -1,0 +1,30 @@
+# AI code review on every pull request (Claude Code GitHub Action).
+# Requires the repository secret ANTHROPIC_API_KEY (Settings -> Secrets and variables -> Actions).
+# The review uses the same project rules as local agents: CLAUDE.md + .claude/agents/reviewer.md.
+name: Claude review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            Act as the `reviewer` subagent defined in .claude/agents/reviewer.md.
+            Review the diff of this pull request against docs/spec.md and docs/adr/.
+            Post findings as inline comments (file:line, severity, failing scenario, fix).
+            If there are no blocker/major findings, say so in one summary comment.
