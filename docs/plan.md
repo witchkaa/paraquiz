@@ -102,15 +102,15 @@ streakBonus     = min(streak − 1, 5) × 100   // друга правильна
 
 ## 6. Задачі для агентів
 
-| # | Задача | Агент | Гілка | Залежить від |
-|---|---|---|---|---|
-| T1 | Контракт `packages/shared` | людина + architect | `main` | — |
-| T2 | `GameRoom` + scoring (TDD) | test-writer → implementer | `feature/server` | T1 |
-| T3 | Socket.IO gateway, RoomManager, QuizStore, REST | implementer | `feature/server` | T2 |
-| T4 | Host UI: список квізів, редактор, лобі, гра, подіум | implementer | `feature/web` | T1 |
-| T5 | Player UI: вхід, відповідь, результат, перепідключення | implementer | `feature/web` | T1 |
-| T6 | e2e повної гри (Playwright) | test-writer | `feature/e2e` | T3, T5 |
-| T7 | Незалежне рев'ю: безпека, real-time, UX | reviewer ×3 | — | T6 |
-| T8 | Docker + CI | implementer | `main` | T3, T5 |
+| #   | Задача                                                 | Агент                     | Гілка            | Залежить від |
+| --- | ------------------------------------------------------ | ------------------------- | ---------------- | ------------ |
+| T1  | Контракт `packages/shared`                             | людина + architect        | `main`           | —            |
+| T2  | `GameRoom` + scoring (TDD)                             | test-writer → implementer | `feature/server` | T1           |
+| T3  | Socket.IO gateway, RoomManager, QuizStore, REST        | implementer               | `feature/server` | T2           |
+| T4  | Host UI: список квізів, редактор, лобі, гра, подіум    | implementer               | `feature/web`    | T1           |
+| T5  | Player UI: вхід, відповідь, результат, перепідключення | implementer               | `feature/web`    | T1           |
+| T6  | e2e повної гри (Playwright)                            | test-writer               | `feature/e2e`    | T3, T5       |
+| T7  | Незалежне рев'ю: безпека, real-time, UX                | reviewer ×3               | —                | T6           |
+| T8  | Docker + CI                                            | implementer               | `main`           | T3, T5       |
 
 T2–T3 і T4–T5 ішли **паралельно** в окремих git worktrees.
