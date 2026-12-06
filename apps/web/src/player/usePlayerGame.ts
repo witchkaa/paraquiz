@@ -1,0 +1,94 @@
+import type { PlayerView } from '@paraquiz/shared'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { errorMessage, REMOVED_MESSAGES } from '../lib/errors.ts'
+import { clearPlayerSession, getPlayerSession } from '../lib/session.ts'
+import { emitWithAck, getSocket } from '../lib/socket.ts'
+
+export interface PlayerGame {
+  view: PlayerView | null
+  /** local Date.now() when `view` arrived — used for clock-skew correction */
+  receivedAt: number
+  error: string | null
+  /** questionIndex of an answer sent from this tab, shown before the server snapshot confirms it */
+  sentFor: number | null
+  answer: (choiceIndex: number) => Promise<void>
+}
+
+/** Where a removed player is sent: the join page, with a message in router state. */
+export interface JoinPageState {
+  message?: string
+}
+
+export function usePlayerGame(pin: string): PlayerGame {
+  const navigate = useNavigate()
+  const [state, setState] = useState<{ view: PlayerView | null; receivedAt: number }>({
+    view: null,
+    receivedAt: 0,
+  })
+  const [error, setError] = useState<string | null>(null)
+  const [sentFor, setSentFor] = useState<number | null>(null)
+  const viewRef = useRef<PlayerView | null>(null)
+  viewRef.current = state.view
+
+  useEffect(() => {
+    const socket = getSocket()
+    const leave = (message: string, keepPin: boolean) => {
+      clearPlayerSession(pin)
+      const target = keepPin ? `/play?pin=${pin}` : '/play'
+      const routerState: JoinPageState = { message }
+      navigate(target, { replace: true, state: routerState })
+    }
+    const onState = (view: PlayerView) => {
+      if (view.pin !== pin) return
+      setState({ view, receivedAt: Date.now() })
+    }
+    const onRemoved = (reason: 'KICKED' | 'ROOM_CLOSED') => {
+      leave(REMOVED_MESSAGES[reason], false)
+    }
+    const resume = async () => {
+      const session = getPlayerSession(pin)
+      if (!session) {
+        navigate(`/play?pin=${pin}`, { replace: true })
+        return
+      }
+      const res = await emitWithAck('player:rejoin', { pin, sessionToken: session.sessionToken })
+      if (res.ok) {
+        setError(null)
+        return
+      }
+      if (res.error === 'NETWORK') {
+        setError(errorMessage(res.error))
+        return
+      }
+      leave(errorMessage(res.error), res.error !== 'ROOM_NOT_FOUND')
+    }
+
+    socket.on('player:state', onState)
+    socket.on('player:removed', onRemoved)
+    socket.on('connect', resume)
+    if (socket.connected) void resume()
+    return () => {
+      socket.off('player:state', onState)
+      socket.off('player:removed', onRemoved)
+      socket.off('connect', resume)
+    }
+  }, [pin, navigate])
+
+  const answer = useCallback(
+    async (choiceIndex: number) => {
+      const view = viewRef.current
+      if (view?.phase !== 'question') return
+      const questionIndex = view.questionIndex
+      setSentFor(questionIndex)
+      setError(null)
+      const res = await emitWithAck('player:answer', { pin, questionIndex, choiceIndex })
+      if (res.ok || res.error === 'ALREADY_ANSWERED') return
+      setSentFor(null)
+      setError(errorMessage(res.error))
+    },
+    [pin],
+  )
+
+  return { ...state, error, sentFor, answer }
+}
