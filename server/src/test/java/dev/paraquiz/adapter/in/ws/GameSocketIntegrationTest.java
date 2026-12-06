@@ -166,6 +166,15 @@ class GameSocketIntegrationTest {
         }
 
         @Test
+        void aBinaryFrameIsIgnored() {
+            TestSocket socket = TestSocket.connect(port);
+            sockets.add(socket);
+            socket.sendBinary(new byte[] {1, 2, 3});
+            assertThat(ok(socket.request("host:create", Map.of("quizId", quiz.id())))).isTrue();
+            assertThat(socket.isOpen()).isTrue();
+        }
+
+        @Test
         void anUnknownTypeIsAnsweredWithInvalidPayload() {
             TestSocket socket = TestSocket.connect(port);
             sockets.add(socket);

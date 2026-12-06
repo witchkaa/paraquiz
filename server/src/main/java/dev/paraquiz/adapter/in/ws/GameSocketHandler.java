@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -137,6 +138,19 @@ public final class GameSocketHandler extends TextWebSocketHandler {
                     ack(connection, command.id(), new Outbound.Error(ErrorCode.INTERNAL));
                 }
             }
+        }
+    }
+
+    /**
+     * The protocol is text only. The default handler closes the socket on a binary frame (1003); a stray frame must not
+     * cost a player their connection, so it is rate limited like any frame and otherwise ignored.
+     */
+    @Override
+    protected void handleBinaryMessage(WebSocketSession session, BinaryMessage message) {
+        Connection connection = registry.get(session.getId());
+        if (connection != null && !connection.admit()
+                && connection.consecutiveViolations() >= settings.maxConsecutiveViolations()) {
+            connection.close(CloseStatus.POLICY_VIOLATION);
         }
     }
 

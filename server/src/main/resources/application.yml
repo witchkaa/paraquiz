@@ -8,5 +8,9 @@ server:
 paraquiz:
   instance-id: ${INSTANCE_ID:${random.uuid}}
   data-dir: ${DATA_DIR:data/quizzes}
+  # browser origins allowed to open /ws (comma separated); the dev server, the jar itself and nginx
+  allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000,http://localhost:8080}
+  ws:
+    ping-interval-ms: 2000
 management:
   endpoints.web.exposure.include: health,info,prometheus
