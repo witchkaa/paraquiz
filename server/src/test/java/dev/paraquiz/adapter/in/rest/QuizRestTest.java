@@ -1,0 +1,157 @@
+package dev.paraquiz.adapter.in.rest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.paraquiz.adapter.in.ws.json.ContractSchemas;
+import dev.paraquiz.adapter.in.ws.json.WireJson;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** FR-1..FR-3 over real HTTP; every success body is checked against the REST contract. */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class QuizRestTest {
+
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
+    private static final JsonMapper JSON = WireJson.mapper();
+    private static final ContractSchemas SCHEMAS = new ContractSchemas();
+
+    static final String VALID = """
+            {"title":"  Capitals  ","questions":[
+              {"text":"Capital of France?","choices":["Paris","Rome"],"correctIndex":0,"timeLimitSec":20}]}""";
+
+    @LocalServerPort
+    int port;
+
+    @Value("${paraquiz.instance-id}")
+    String instanceId;
+
+    record Response(int status, JsonNode body) {}
+
+    private Response get(String path) throws IOException, InterruptedException {
+        var response = HTTP.send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build(),
+                HttpResponse.BodyHandlers.ofString());
+        return new Response(response.statusCode(), JSON.readTree(response.body()));
+    }
+
+    private Response post(String body) throws IOException, InterruptedException {
+        var response = HTTP.send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/quizzes"))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(body))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        return new Response(response.statusCode(), JSON.readTree(response.body()));
+    }
+
+    @Test
+    void healthNamesTheInstance() throws Exception {
+        Response health = get("/api/health");
+        assertThat(health.status()).isEqualTo(200);
+        assertThat(health.body().get("ok").booleanValue()).isTrue();
+        assertThat(health.body().get("instance").stringValue()).isEqualTo(instanceId);
+    }
+
+    @Nested
+    class Fr3CreateQuiz {
+
+        @Test
+        void aValidQuizIsStoredTrimmedAndReturnedAs201() throws Exception {
+            Response created = post(VALID);
+            assertThat(created.status()).isEqualTo(201);
+            assertThat(SCHEMAS.validate("rest/quiz.json", created.body())).isEmpty();
+            assertThat(created.body().get("title").stringValue()).isEqualTo("Capitals");
+            assertThat(created.body().get("createdAt").stringValue()).matches("\\d{4}-\\d\\d-\\d\\dT.*\\.\\d{3}Z");
+
+            String id = created.body().get("id").stringValue();
+            Response fetched = get("/api/quizzes/" + id);
+            assertThat(fetched.status()).isEqualTo(200);
+            assertThat(fetched.body()).isEqualTo(created.body());
+
+            Response list = get("/api/quizzes");
+            assertThat(list.body().isArray()).isTrue();
+            list.body().forEach(summary -> assertThat(SCHEMAS.validate("rest/quiz-summary.json", summary)).isEmpty());
+            assertThat(list.body()).anySatisfy(s -> {
+                assertThat(s.get("id").stringValue()).isEqualTo(id);
+                assertThat(s.get("questionCount").intValue()).isEqualTo(1);
+            });
+        }
+
+        @Test
+        void aSchemaViolationIs400WithZodLikeIssues() throws Exception {
+            Response bad = post("{\"title\":\"T\",\"questions\":[{\"text\":\"Q\",\"choices\":[\"a\"],"
+                    + "\"correctIndex\":0,\"timeLimitSec\":2}]}");
+            assertThat(bad.status()).isEqualTo(400);
+            assertThat(bad.body().get("error").stringValue()).isEqualTo("INVALID_PAYLOAD");
+            assertThat(bad.body().get("issues")).anySatisfy(issue -> {
+                assertThat(issue.get("code").stringValue()).isEqualTo("too_small");
+                assertThat(issue.get("path").toString()).isEqualTo("[\"questions\",0,\"choices\"]");
+            });
+            assertThat(bad.body().get("issues")).anySatisfy(issue ->
+                    assertThat(issue.get("path").toString()).isEqualTo("[\"questions\",0,\"timeLimitSec\"]"));
+        }
+
+        @Test
+        void aMissingFieldIsReportedAtItsOwnPath() throws Exception {
+            Response bad = post("{\"questions\":[]}");
+            assertThat(bad.status()).isEqualTo(400);
+            assertThat(bad.body().get("issues")).anySatisfy(issue -> {
+                assertThat(issue.get("code").stringValue()).isEqualTo("invalid_type");
+                assertThat(issue.get("path").toString()).isEqualTo("[\"title\"]");
+            });
+        }
+
+        @Test
+        void aKeyOutsideTheChoicesIsRejectedLikeTheZodRefine() throws Exception {
+            Response bad = post("{\"title\":\"T\",\"questions\":[{\"text\":\"Q\",\"choices\":[\"a\",\"b\"],"
+                    + "\"correctIndex\":2,\"timeLimitSec\":10}]}");
+            assertThat(bad.status()).isEqualTo(400);
+            assertThat(bad.body().get("issues").get(0).get("code").stringValue()).isEqualTo("custom");
+            assertThat(bad.body().get("issues").get(0).get("path").toString())
+                    .isEqualTo("[\"questions\",0,\"correctIndex\"]");
+        }
+
+        @Test
+        void blankTextsAfterTrimmingAreRejected() throws Exception {
+            Response bad = post("{\"title\":\"   \",\"questions\":[{\"text\":\" \",\"choices\":[\"a\",\"  \"],"
+                    + "\"correctIndex\":0,\"timeLimitSec\":10}]}");
+            assertThat(bad.status()).isEqualTo(400);
+            assertThat(bad.body().get("issues").toString())
+                    .contains("[\"title\"]")
+                    .contains("[\"questions\",0,\"text\"]")
+                    .contains("[\"questions\",0,\"choices\",1]");
+        }
+
+        @Test
+        void malformedJsonIs400() throws Exception {
+            Response bad = post("{nope");
+            assertThat(bad.status()).isEqualTo(400);
+            assertThat(bad.body().get("error").stringValue()).isEqualTo("INVALID_PAYLOAD");
+        }
+
+        @Test
+        void aBodyOver100KbIsRefused() throws Exception {
+            Response bad = post("{\"title\":\"" + "x".repeat(QuizController.MAX_BODY_BYTES) + "\",\"questions\":[]}");
+            assertThat(bad.status()).isEqualTo(413);
+            assertThat(bad.body().get("error").stringValue()).isEqualTo("INVALID_PAYLOAD");
+        }
+    }
+
+    @Test
+    void anUnknownQuizIs404() throws Exception {
+        Response missing = get("/api/quizzes/does-not-exist");
+        assertThat(missing.status()).isEqualTo(404);
+        assertThat(missing.body().get("error").stringValue()).isEqualTo("QUIZ_NOT_FOUND");
+        assertThat(missing.body().size()).isEqualTo(1);
+    }
+}
