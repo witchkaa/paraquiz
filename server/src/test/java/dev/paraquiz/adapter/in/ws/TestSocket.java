@@ -29,7 +29,12 @@ final class TestSocket implements WebSocket.Listener, AutoCloseable {
 
     static final Duration TIMEOUT = Duration.ofSeconds(5);
     private static final JsonMapper JSON = WireJson.mapper();
-    private static final HttpClient HTTP = HttpClient.newHttpClient();
+    /**
+     * One HttpClient per socket, not a shared static one: on the GitHub runner every WebSocket test after a certain
+     * point failed within the same second with "Output closed", across two Spring contexts, while all of them passed
+     * on macOS and in a Linux container. A JVM-wide shared client is the only state those tests have in common.
+     */
+    private final HttpClient http = HttpClient.newHttpClient();
     private static final AtomicLong IPS = new AtomicLong();
 
     final List<String> raw = new CopyOnWriteArrayList<>();
@@ -51,7 +56,7 @@ final class TestSocket implements WebSocket.Listener, AutoCloseable {
 
     static TestSocket connect(int port, Map<String, String> headers) {
         TestSocket client = new TestSocket();
-        WebSocket.Builder builder = HTTP.newWebSocketBuilder().connectTimeout(TIMEOUT);
+        WebSocket.Builder builder = client.http.newWebSocketBuilder().connectTimeout(TIMEOUT);
         headers.forEach(builder::header);
         client.socket = builder.buildAsync(URI.create("ws://localhost:" + port + "/ws"), client)
                 .orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS)
@@ -192,5 +197,6 @@ final class TestSocket implements WebSocket.Listener, AutoCloseable {
             socket.sendClose(WebSocket.NORMAL_CLOSURE, "bye");
         }
         socket.abort();
+        http.close();
     }
 }
