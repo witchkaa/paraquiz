@@ -150,15 +150,18 @@ class RedisRoomLockTest {
         void aLateFormerOwnerDoesNotReleaseTheNextOwnersLock() throws Exception {
             var shortLease = new RedisRoomLock(redis, Duration.ofSeconds(1), Duration.ofMillis(100));
             var other = new RedisRoomLock(redis, Duration.ofSeconds(2), RedisRoomLock.DEFAULT_LEASE);
+            CountDownLatch slowOwnerHolds = new CountDownLatch(1);
             CountDownLatch otherHolds = new CountDownLatch(1);
             CountDownLatch slowOwnerReleased = new CountDownLatch(1);
 
             try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
                 Future<?> slowOwner = pool.submit(() -> shortLease.withLock(PIN, () -> {
+                    slowOwnerHolds.countDown();
                     // outlive the 100 ms lease and let the other instance take over
                     await(otherHolds);
                     return null;
                 }));
+                await(slowOwnerHolds); // otherwise "other" may win the first acquire and the scenario inverts
                 Future<Boolean> stillLocked = pool.submit(() -> other.withLock(PIN, () -> {
                     otherHolds.countDown();
                     try {
