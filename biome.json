@@ -14,7 +14,8 @@
       "!**/test-results",
       "!**/*.md",
       "!docs/ai-log/raw",
-      "!.claude/workflows"
+      "!.claude/workflows",
+      "!contract"
     ]
   },
   "formatter": {

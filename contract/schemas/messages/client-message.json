@@ -1,0 +1,333 @@
+{
+  "$id": "messages/client-message.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "host:create"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "quizId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "quizId"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "host:resume"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "pin": {
+              "type": "string",
+              "pattern": "^\\d{6}$"
+            },
+            "hostToken": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "pin",
+            "hostToken"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "host:start"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "pin": {
+              "type": "string",
+              "pattern": "^\\d{6}$"
+            },
+            "hostToken": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "pin",
+            "hostToken"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "host:next"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "pin": {
+              "type": "string",
+              "pattern": "^\\d{6}$"
+            },
+            "hostToken": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "pin",
+            "hostToken"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "host:kick"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "pin": {
+              "type": "string",
+              "pattern": "^\\d{6}$"
+            },
+            "hostToken": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            },
+            "playerId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "pin",
+            "hostToken",
+            "playerId"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "player:join"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "pin": {
+              "type": "string",
+              "pattern": "^\\d{6}$"
+            },
+            "nickname": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20
+            }
+          },
+          "required": [
+            "pin",
+            "nickname"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "player:rejoin"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "pin": {
+              "type": "string",
+              "pattern": "^\\d{6}$"
+            },
+            "sessionToken": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128
+            }
+          },
+          "required": [
+            "pin",
+            "sessionToken"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "player:answer"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "pin": {
+              "type": "string",
+              "pattern": "^\\d{6}$"
+            },
+            "questionIndex": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "choiceIndex": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            }
+          },
+          "required": [
+            "pin",
+            "questionIndex",
+            "choiceIndex"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "sys:pong"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "t": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "t"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ]
+    }
+  ]
+}

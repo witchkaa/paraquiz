@@ -1,0 +1,14 @@
+{
+  "$id": "commands/host.create.payload.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "quizId": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "quizId"
+  ]
+}
