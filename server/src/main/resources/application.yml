@@ -14,3 +14,5 @@ paraquiz:
     ping-interval-ms: 2000
 management:
   endpoints.web.exposure.include: health,info,prometheus
+  # Redis is on the classpath for the redis profile; without this the memory profile would report DOWN.
+  health.redis.enabled: false
