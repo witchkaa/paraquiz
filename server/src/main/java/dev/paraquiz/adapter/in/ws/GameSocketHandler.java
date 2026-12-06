@@ -275,9 +275,4 @@ public final class GameSocketHandler extends TextWebSocketHandler {
         }
         return remote.getAddress() != null ? remote.getAddress().getHostAddress() : remote.getHostString();
     }
-
-    /** For tests and metrics. */
-    int connectionCount() {
-        return registry.all().size();
-    }
 }

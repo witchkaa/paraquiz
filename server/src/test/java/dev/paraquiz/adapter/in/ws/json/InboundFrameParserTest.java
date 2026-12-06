@@ -2,7 +2,9 @@ package dev.paraquiz.adapter.in.ws.json;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -100,6 +102,17 @@ class InboundFrameParserTest {
         void aPongWithoutTimeIsRejected() {
             assertThat(parser.parse("{\"type\":\"sys:pong\",\"payload\":{}}")).isInstanceOf(InboundFrame.Rejected.class);
         }
+    }
+
+    @Test
+    void theJavaCommandListMatchesTheContract() throws Exception {
+        var schema = WireJson.mapper().readTree(getClass().getClassLoader()
+                .getResourceAsStream(ContractSchemas.ROOT + ContractSchemas.CLIENT_MESSAGE));
+        Set<String> types = new HashSet<>();
+        schema.get("oneOf").forEach(branch -> types.add(branch.get("properties").get("type").get("const").stringValue()));
+        Set<String> handled = new HashSet<>(InboundFrameParser.COMMANDS);
+        handled.add(InboundFrameParser.PONG);
+        assertThat(handled).isEqualTo(types);
     }
 
     @Test
