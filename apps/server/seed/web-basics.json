@@ -1,0 +1,48 @@
+{
+  "id": "web-basics",
+  "title": "Основи веб-розробки",
+  "createdAt": "2026-12-06T00:00:00.000Z",
+  "questions": [
+    {
+      "text": "Який код статусу HTTP означає «Не знайдено»?",
+      "choices": ["200", "301", "404", "500"],
+      "correctIndex": 2,
+      "timeLimitSec": 15
+    },
+    {
+      "text": "Який HTTP-метод зазвичай використовують для створення нового ресурсу?",
+      "choices": ["GET", "POST", "DELETE", "HEAD"],
+      "correctIndex": 1,
+      "timeLimitSec": 20
+    },
+    {
+      "text": "Який HTML-тег створює гіперпосилання?",
+      "choices": ["<link>", "<href>", "<a>", "<nav>"],
+      "correctIndex": 2,
+      "timeLimitSec": 15
+    },
+    {
+      "text": "Яка CSS-властивість вмикає флекс-розкладку для контейнера?",
+      "choices": ["display: flex", "position: flex", "float: flex", "layout: flex"],
+      "correctIndex": 0,
+      "timeLimitSec": 20
+    },
+    {
+      "text": "Що поверне вираз typeof null у JavaScript?",
+      "choices": ["\"null\"", "\"undefined\"", "\"object\"", "\"number\""],
+      "correctIndex": 2,
+      "timeLimitSec": 25
+    },
+    {
+      "text": "Чим WebSocket відрізняється від звичайного HTTP-запиту?",
+      "choices": [
+        "Дає постійне двобічне з'єднання",
+        "Працює лише без шифрування",
+        "Передає тільки зображення",
+        "Не потребує сервера"
+      ],
+      "correctIndex": 0,
+      "timeLimitSec": 30
+    }
+  ]
+}
