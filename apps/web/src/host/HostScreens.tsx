@@ -1,7 +1,11 @@
 import type { HostView, LeaderboardEntry } from '@paraquiz/shared'
 import { QRCodeSVG } from 'qrcode.react'
+import { useState } from 'react'
 import { answerStyle } from '../components/answers.ts'
 import { Countdown } from '../components/Countdown.tsx'
+import { downloadText } from '../lib/download.ts'
+import { analyticsFileName, analyticsToCsv } from './analyticsCsv.ts'
+import { HostAnalytics } from './HostAnalytics.tsx'
 
 interface LobbyProps {
   view: HostView
@@ -216,10 +220,76 @@ function LeaderRow({ entry }: { entry: LeaderboardEntry }) {
 const PODIUM_ORDER = [1, 0, 2] as const // 2nd, 1st, 3rd — classic podium layout
 const PODIUM_PLACE = ['first', 'second', 'third'] as const
 
+type FinishedTab = 'podium' | 'analytics'
+
 export function HostFinished({ view }: { view: HostView }) {
-  const top = view.leaderboard.slice(0, 3)
+  const [tab, setTab] = useState<FinishedTab>('podium')
+  const { analytics } = view
+  const exportCsv = () => {
+    if (!analytics) return
+    downloadText(analyticsFileName(view.pin), analyticsToCsv(analytics), 'text/csv;charset=utf-8')
+  }
   return (
     <section className="host-finished">
+      <div className="tabs" role="tablist" aria-label="Результати гри">
+        <button
+          type="button"
+          role="tab"
+          id="tab-podium"
+          aria-selected={tab === 'podium'}
+          aria-controls="panel-podium"
+          className={`tab${tab === 'podium' ? ' tab--active' : ''}`}
+          data-testid="tab-podium"
+          onClick={() => setTab('podium')}
+        >
+          Подіум
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-analytics"
+          aria-selected={tab === 'analytics'}
+          aria-controls="panel-analytics"
+          className={`tab${tab === 'analytics' ? ' tab--active' : ''}`}
+          data-testid="tab-analytics"
+          onClick={() => setTab('analytics')}
+        >
+          Аналітика питань
+        </button>
+      </div>
+      {tab === 'podium' ? (
+        <div
+          className="host-finished__panel"
+          role="tabpanel"
+          id="panel-podium"
+          aria-labelledby="tab-podium"
+        >
+          <Podium view={view} />
+        </div>
+      ) : (
+        <div
+          className="host-finished__panel"
+          role="tabpanel"
+          id="panel-analytics"
+          aria-labelledby="tab-analytics"
+        >
+          {analytics ? (
+            <HostAnalytics analytics={analytics} onExportCsv={exportCsv} />
+          ) : (
+            <p className="muted" data-testid="analytics-empty">
+              Аналітика ще готується або недоступна для цієї гри.
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Podium({ view }: { view: HostView }) {
+  const top = view.leaderboard.slice(0, 3)
+  return (
+    <>
       <h1>Переможці</h1>
       <div className="podium" data-testid="podium">
         {PODIUM_ORDER.map((idx) => {
@@ -240,6 +310,6 @@ export function HostFinished({ view }: { view: HostView }) {
           <LeaderRow key={e.playerId} entry={e} />
         ))}
       </ol>
-    </section>
+    </>
   )
 }
