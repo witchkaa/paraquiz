@@ -1,4 +1,6 @@
 import { Link, useParams } from 'react-router'
+import { ConnectionIndicator } from '../components/ConnectionIndicator.tsx'
+import { useConnectionStatus } from '../lib/useConnectionStatus.ts'
 import {
   HostFinished,
   HostLeaderboard,
@@ -11,6 +13,7 @@ import { useHostGame } from './useHostGame.ts'
 export function HostGamePage() {
   const { pin = '' } = useParams()
   const game = useHostGame(pin)
+  const status = useConnectionStatus()
   const { view } = game
 
   if (game.unauthorized && !view) {
@@ -38,6 +41,7 @@ export function HostGamePage() {
         {view && <span className="topbar-title">{view.quizTitle}</span>}
         {view && view.phase !== 'lobby' && <span className="topbar-pin">PIN {view.pin}</span>}
       </header>
+      <ConnectionIndicator status={status} />
       {game.error && (
         <div className="toast" role="alert">
           {game.error}

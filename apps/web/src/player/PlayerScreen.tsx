@@ -101,6 +101,11 @@ function PhaseBody({
           <p className="points" data-testid="points-gained">
             +{r?.pointsGained ?? 0}
           </p>
+          {r && r.responseTimeMs !== null && (
+            <p className="muted" data-testid="response-time">
+              Відповідь за {formatSeconds(r.responseTimeMs)} с
+            </p>
+          )}
           {r && r.streak >= 2 && (
             <p className="streak">
               <span aria-hidden="true">🔥</span> Серія: {r.streak}
@@ -134,6 +139,16 @@ function PhaseBody({
         </section>
       )
   }
+}
+
+const SECONDS = new Intl.NumberFormat('uk-UA', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+})
+
+/** 3240 ms -> "3,2" (Ukrainian decimal comma). */
+export function formatSeconds(ms: number): string {
+  return SECONDS.format(ms / 1000)
 }
 
 function Waiting() {

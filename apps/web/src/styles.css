@@ -1051,3 +1051,47 @@ textarea.input {
     /* biome-ignore-end lint/complexity/noImportantStyles: end of reduced-motion overrides */
   }
 }
+
+/* ---------- connection status ---------- */
+
+.connection-status {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 2px solid var(--card-border);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.connection-status__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: connection-pulse 1s ease-in-out infinite alternate;
+}
+
+.connection-status--reconnecting .connection-status__dot {
+  background: var(--danger);
+}
+
+@keyframes connection-pulse {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connection-status__dot {
+    animation: none;
+  }
+}

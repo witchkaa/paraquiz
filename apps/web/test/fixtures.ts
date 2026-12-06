@@ -14,6 +14,7 @@ export function hostView(overrides: Partial<HostView> = {}): HostView {
     answeredCount: 0,
     reveal: null,
     leaderboard: [],
+    analytics: null,
     ...overrides,
   }
 }
