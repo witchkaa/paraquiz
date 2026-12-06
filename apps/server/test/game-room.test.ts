@@ -892,7 +892,7 @@ describe('lastResult lifecycle', () => {
   })
 
   it('goes back to null when the next question starts', () => {
-    const { room, ids } = startedGame()
+    const { room, ids } = startedGame({ players: ['Alice'] })
     expectOk(room.answer(ids[0] ?? '', 0, Q0_CORRECT))
     nextQuestion(room)
     expect(room.phase).toBe('question')
