@@ -82,6 +82,9 @@ public final class GameRoom {
     private int questionIndex;
     private Optional<Instant> questionStartedAt;
     private long version;
+    private List<LeaderboardEntry> leaderboardCache;
+    private Map<String, Integer> leaderboardRanks = Map.of();
+    private long leaderboardCacheVersion = -1;
 
     private GameRoom(GameRoomSnapshot state, InstantSource clock, Supplier<String> idGenerator) {
         this.pin = state.pin();
@@ -471,8 +474,27 @@ public final class GameRoom {
         return IntStream.of(counts).boxed().toList();
     }
 
-    /** FR-14: score desc, then nickname in code point order; competition ranking (1, 1, 3). */
+    /**
+     * FR-14: score desc, then nickname in code point order; competition ranking (1, 1, 3).
+     *
+     * <p>Memoised per {@link #version}: every state change bumps the version, so a cached ranking can never be stale.
+     * Without it, projecting one view per player recomputed the full sort per player (O(N² log N) per event), which the
+     * 1000-player load test exposed (docs/ai-log/06).
+     */
     private List<LeaderboardEntry> leaderboard() {
+        if (leaderboardCache != null && leaderboardCacheVersion == version) {
+            return leaderboardCache;
+        }
+        leaderboardCache = computeLeaderboard();
+        leaderboardRanks = new HashMap<>();
+        for (LeaderboardEntry entry : leaderboardCache) {
+            leaderboardRanks.put(entry.playerId(), entry.rank());
+        }
+        leaderboardCacheVersion = version;
+        return leaderboardCache;
+    }
+
+    private List<LeaderboardEntry> computeLeaderboard() {
         List<Player> sorted = players.values().stream()
                 .sorted(Comparator.comparingInt((Player p) -> p.score).reversed()
                         .thenComparing(p -> p.nickname, CODE_POINT_ORDER))
@@ -483,15 +505,12 @@ public final class GameRoom {
             int rank = i > 0 && entries.get(i - 1).score() == player.score ? entries.get(i - 1).rank() : i + 1;
             entries.add(new LeaderboardEntry(player.id, player.nickname, player.score, rank));
         }
-        return entries;
+        return List.copyOf(entries);
     }
 
     private Integer rankOf(String playerId) {
-        return leaderboard().stream()
-                .filter(entry -> entry.playerId().equals(playerId))
-                .map(LeaderboardEntry::rank)
-                .findFirst()
-                .orElseThrow();
+        leaderboard();
+        return Objects.requireNonNull(leaderboardRanks.get(playerId), "rank of a known player");
     }
 
     private static String nicknameKey(String nickname) {
