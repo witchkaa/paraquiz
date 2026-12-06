@@ -37,3 +37,6 @@ Real-time classroom quiz game (Kahoot-style). Read `docs/spec.md` (requirements 
 
 ## Gotchas learned during development
 (Each entry was added after an agent hit the problem. See `docs/ai-log/`.)
+- **Partial worktrees are not green by design.** When the server and web branches are built in parallel, each worktree
+  lacks the other's sources, so root `npm run check` fails (TS18003 "No inputs were found"). Verify your own workspace
+  with per-workspace commands and say so in the report — do NOT add placeholder files to someone else's workspace. (wave 1, both implementers)
