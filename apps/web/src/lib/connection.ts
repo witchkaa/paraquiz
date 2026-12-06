@@ -49,7 +49,16 @@ export interface ConnectionOptions {
   ackTimeoutMs?: number
   /** 0..1, used for reconnect jitter; injectable for deterministic tests */
   random?: () => number
+  /**
+   * Treat the socket as dead after this long without ANY frame (0 = off). The server pings every 2 s.
+   * Why: when a server instance dies hard (kill -9, container gone) no TCP RST reaches the proxy, so the browser's
+   * socket stays "open" forever and the phone silently stops getting updates. Found by e2e/failover.spec.ts.
+   */
+  idleTimeoutMs?: number
 }
+
+/** Two missed server pings (2 s apart) plus slack; shorter than the 5 s ack timeout on purpose. */
+export const IDLE_TIMEOUT_MS = 4500
 
 export const ACK_TIMEOUT_MS = 5000
 export const RECONNECT_BASE_MS = 250
@@ -84,6 +93,8 @@ export class Connection {
   private readonly createSocket: SocketFactory
   private readonly ackTimeoutMs: number
   private readonly random: () => number
+  private readonly idleTimeoutMs: number
+  private idleTimer: ReturnType<typeof setTimeout> | null = null
 
   private socket: WebSocketLike | null = null
   private statusValue: ConnectionStatus = 'connecting'
@@ -102,6 +113,7 @@ export class Connection {
     this.createSocket = options.createSocket ?? ((url) => new WebSocket(url))
     this.ackTimeoutMs = options.ackTimeoutMs ?? ACK_TIMEOUT_MS
     this.random = options.random ?? Math.random
+    this.idleTimeoutMs = options.idleTimeoutMs ?? 0
     this.connect()
   }
 
@@ -159,6 +171,7 @@ export class Connection {
     this.closed = true
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
     this.reconnectTimer = null
+    this.stopIdleWatch()
     const socket = this.socket
     this.socket = null
     if (socket) {
@@ -185,6 +198,7 @@ export class Connection {
   }
 
   private handleOpen(): void {
+    this.armIdleWatch()
     this.attempt = 0
     this.setStatus('open')
     for (const listener of [...this.openListeners]) listener()
@@ -195,6 +209,7 @@ export class Connection {
 
   private handleClose(socket: WebSocketLike): void {
     if (socket !== this.socket) return
+    this.stopIdleWatch()
     this.socket = null
     // commands already on the wire will never be answered: the server session died with the socket
     for (const [id, entry] of [...this.pending]) {
@@ -215,7 +230,26 @@ export class Connection {
     }, delay)
   }
 
+  private armIdleWatch(): void {
+    this.stopIdleWatch()
+    if (this.idleTimeoutMs <= 0) return
+    const socket = this.socket
+    this.idleTimer = setTimeout(() => {
+      if (!socket || socket !== this.socket) return
+      // A half-open socket may never fire `close` by itself: detach, close, and reconnect now.
+      socket.onclose = null
+      socket.close()
+      this.handleClose(socket)
+    }, this.idleTimeoutMs)
+  }
+
+  private stopIdleWatch(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer)
+    this.idleTimer = null
+  }
+
   private handleMessage(data: unknown): void {
+    this.armIdleWatch()
     let json: unknown
     try {
       json = typeof data === 'string' ? JSON.parse(data) : undefined
@@ -290,7 +324,7 @@ let instance: Connection | null = null
 
 /** One connection per tab, created on first use so tests never open a real socket. */
 export function getConnection(): Connection {
-  if (!instance) instance = new Connection({ url: defaultUrl() })
+  if (!instance) instance = new Connection({ url: defaultUrl(), idleTimeoutMs: IDLE_TIMEOUT_MS })
   return instance
 }
 

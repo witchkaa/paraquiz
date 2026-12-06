@@ -257,4 +257,36 @@ describe('Connection', () => {
     vi.advanceTimersByTime(60_000)
     expect(FakeWebSocket.instances.length).toBe(count)
   })
+
+  describe('idle watchdog (failover: a dead server never sends close)', () => {
+    const watched = () =>
+      new Connection({
+        url: 'ws://test/ws',
+        createSocket: (url) => new FakeWebSocket(url),
+        random: () => 0,
+        idleTimeoutMs: 4500,
+      })
+
+    it('keeps a socket that receives server pings', () => {
+      connection = watched()
+      latest().open()
+      for (let i = 0; i < 5; i++) {
+        vi.advanceTimersByTime(2000)
+        latest().receive({ type: 'sys:ping', payload: { t: i } })
+      }
+      expect(FakeWebSocket.instances).toHaveLength(1)
+      expect(connection.status).toBe('open')
+    })
+
+    it('reconnects after 4.5 s of silence and replays the answer that died with the old socket', async () => {
+      connection = watched()
+      latest().open()
+      const ack = connection.send('host:next', AUTH)
+      vi.advanceTimersByTime(4500) // silent server: the watchdog drops the half-open socket
+      expect(connection.status).toBe('reconnecting')
+      expect(await ack).toEqual({ ok: false, error: 'NETWORK' })
+      vi.advanceTimersByTime(250) // first reconnect attempt
+      expect(FakeWebSocket.instances).toHaveLength(2)
+    })
+  })
 })
