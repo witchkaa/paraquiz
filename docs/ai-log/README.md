@@ -11,5 +11,6 @@
 | [03](03-pivot-to-java.md) | Розворот: рівень магістратури і Java | людина ухвалює, оркестратор переписує ADR і контракт |
 | [04](04-wave2-java-core.md) | Хвиля 2: порт тестів у JUnit → Java-ядро ∥ web v2 | 3 субагенти в 2 worktrees |
 | [05](05-wave3-adapters.md) | Хвиля 3: WebSocket/REST ∥ Redis + failover | 2 субагенти в 2 worktrees |
+| [06](06-integration-load-failover.md) | Інтеграція: e2e, k6 (до/після оптимізації), справжній failover | оркестратор |
 
 Сирі структуровані звіти агентів — у [`raw/`](raw/).
