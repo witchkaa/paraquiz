@@ -11,3 +11,8 @@ apps/server/data/
 .DS_Store
 .claude/settings.local.json
 .claude/worktrees/
+.gradle/
+build/
+server/data/
+*.iml
+.idea/

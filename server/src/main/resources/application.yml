@@ -1,0 +1,12 @@
+spring:
+  application.name: paraquiz
+  threads.virtual.enabled: true
+  profiles.default: memory
+server:
+  port: ${PORT:3000}
+  shutdown: graceful
+paraquiz:
+  instance-id: ${INSTANCE_ID:${random.uuid}}
+  data-dir: ${DATA_DIR:data/quizzes}
+management:
+  endpoints.web.exposure.include: health,info,prometheus
