@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -90,6 +91,7 @@ public final class FileQuizRepository implements QuizRepository {
         try {
             tmp = Files.createTempFile(directory, ".quiz-", ".tmp");
             Files.writeString(tmp, mapper.writerWithDefaultPrettyPrinter().writeValueAsString(QuizFile.of(quiz)));
+            makeReadable(tmp);
             try {
                 Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException notSupported) {
@@ -106,6 +108,15 @@ public final class FileQuizRepository implements QuizRepository {
                     // the temporary file was moved or never written; nothing to clean up
                 }
             }
+        }
+    }
+
+    /** Temporary files are created owner-only (0600); a quiz file is not a secret and may be read by other users. */
+    private static void makeReadable(Path file) throws IOException {
+        try {
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r--r--"));
+        } catch (UnsupportedOperationException notPosix) {
+            // e.g. Windows: the default ACL already lets the user read the file
         }
     }
 
