@@ -1,0 +1,165 @@
+[
+ {
+  "type": "result",
+  "key": "v2:14a4fe3619290200c2dec8105c2acbebd59fb5866778702e3535a963f2d3f7a8",
+  "agentId": "ab33471f992d45fb8",
+  "result": {
+   "branch": "feature/java-redis",
+   "commits": [
+    "90f01a7 feat(server): add redis room store with jackson snapshot json",
+    "7346ea8 feat(server): add redis room lock with token-checked lua release",
+    "f432178 feat(server): add redis pub/sub room event bus",
+    "2a9624b feat(server): add redis deadline scheduler with atomic lua claim",
+    "7143190 feat(server): add redis token registry with hashed tokens and ttl",
+    "a91d61e feat(server): add redis join rate limiter shared across instances",
+    "afd3a94 feat(server): wire redis adapters under the redis profile",
+    "af8bdef test(server): prove multi-instance play and failover on shared redis",
+    "2bd8da8 test(server): measure answer round-trip latency against redis",
+    "bcd053e fix(server): order the late-owner lock test so the short lease is taken first"
+   ],
+   "checkOutput": "./gradlew -p server check --rerun-tasks (also passed twice with clean check before it):\n> Task :server:test\n> Task :server:check\n\nBUILD SUCCESSFUL in 15s\n4 actionable tasks: 4 executed\nTotals from build/test-results: tests 378 skipped 0 failures 0 errors 0 (332 existing + 46 new)",
+   "testCount": 378,
+   "decisions": [
+    "No port or application/domain change. All 332 existing tests stay green, and ArchitectureTest is green.",
+    "RoomInfrastructure is already assembled in DomainConfig from the port beans. RedisAdaptersConfig (@Profile(\"redis\")) therefore defines only the six port beans: RedisRoomStore, RedisRoomLock, RedisRoomEventBus, RedisDeadlineScheduler, RedisTokenRegistry and RedisJoinRateLimiter. It defines no QuizRepository. Connection and StringRedisTemplate come from Boot auto-configuration.",
+    "JSON: adapter.out.redis.RedisJson builds a private Jackson 3 JsonMapper (tools.jackson.databind.json.JsonMapper). Domain records are serialized as they are. Jackson 3.1.8 handles records, Optional, Instant (ISO, nanos kept) and Map<Integer,...> keys natively, and tests confirm the round-trip. The sealed RoomEvent gets its 'type' discriminator (room-changed, player-removed, room-closed) from a mix-in (@JsonTypeInfo/@JsonSubTypes from com.fasterxml.jackson.annotation 2.21, which Jackson 3 still uses), so the domain and application code carry no annotations.",
+    "RedisRoomLock: SET lock:room:{pin} <16-byte random token> NX PX 2000, then a retry loop with jittered exponential backoff (1..20 ms) until the 2 s ACQUIRE_TIMEOUT, then RoomBusyException. Release uses Lua GET==token then DEL. Release never throws: a failure is logged and the lease expires anyway. The lock is not reentrant (the memory one is). GameService never nests withLock; this is noted in the Javadoc.",
+    "RedisRoomEventBus owns its RedisMessageListenerContainer. The constructor subscribes, and container.start() waits for Redis to confirm the subscription. close() unsubscribes; Spring infers the destroy method because the bean is AutoCloseable. The container's taskExecutor is a single-thread executor, because the default starts a new thread per message and would reorder versions. That also keeps listener work off Lettuce's I/O thread. As a result, listeners on one instance run serially and must be quick. publish() only PUBLISHes, so the publisher also receives its own events from Redis. The Javadoc explains why at-most-once delivery is acceptable.",
+    "RedisDeadlineScheduler: ZADD round-deadlines; cancel is ZREM; the claim is a Lua ZRANGEBYSCORE ... LIMIT 0 1000 followed by ZREM unpack(due). The LIMIT keeps unpack below Lua's stack limit. The Lua call goes through RedisCallback with connection.scriptingCommands().eval(..., ReturnType.MULTI, ...), because DefaultRedisScript<List<String>> needs an unchecked Class cast that -Werror forbids. Trade-off, documented in the Javadoc: if a claiming instance dies before onDeadline, that deadline is lost, and the round then ends on the host's next.",
+    "RedisTokenRegistry stores only SHA-256 hashes of tokens: host-token:{pin} = hash, session:{hash} = 'pin:playerId', and room-sessions:{pin} is a hash from tokenHash to playerId used for revokePlayer and revokeRoom. Every key has a 6 h TTL. isHost uses MessageDigest.isEqual on the hashes. Tokens are 24 SecureRandom bytes, base64url, as in memory.",
+    "RedisJoinRateLimiter: INCR plus PEXPIRE in one Lua script, so a crash between the two commands cannot leave a counter with no TTL. Fixed 60 s window, limit 20 per key. This is a fixed window, while the memory limiter uses a sliding one, as ADR-0012 specifies; the boundary-burst trade-off is in the Javadoc.",
+    "RedisRoomStore: room:{pin}, SET with a 30 min TTL on every save. exists uses hasKey and delete uses DEL.",
+    "application.yml now sets management.health.redis.enabled: false, and application-redis.yml turns it back on. Redis is on the classpath, so without this the memory profile's /actuator/health would report DOWN. application-redis.yml sets spring.data.redis.host/port to ${REDIS_HOST:localhost} and ${REDIS_PORT:6379}.",
+    "MultiInstanceGameTest wires the two instances by hand instead of through two Spring contexts. Each has its own Lettuce connection, event bus, adapters and GameService, and both share one FakeClock and one Redis. This makes deadlines deterministic and avoids depending on the other agent's deadline poller and web adapters. Spring wiring is covered separately by RedisAdaptersConfigTest (@SpringBootTest with @ActiveProfiles(\"redis\") and a @TestConfiguration QuizRepository). The scenario covers: host created on A; Alice joins on A, Bob and Carol on B; start on B; answers on both. The Q0 deadline is polled by both instances concurrently and is claimed exactly once. Alice answers Q1 on A, then A is closed mid-question. B handles the answers, the deadline, a rejoin with the session token A issued, and next until FINISHED. Final scores are asserted equal to the same script run on a single in-memory instance. Each instance's listener receives RoomChanged events for changes made on the other, with versions sorted and no duplicates.",
+    "Measurement (RedisAnswerLatencyTest, sequential, one Lettuce connection, Testcontainers redis:8-alpine on macOS Docker, 3 runs). Average GameService.answer round-trip (lock, load, save, deadline ZADD, publish, unlock): 1.63-1.94 ms in a 10-player room over 50 questions (snapshot about 24 KB), and 1.73-1.95 ms in a 500-player room (final snapshot about 74 KB). Join while the room grows to 500 players: 1.95-2.27 ms. Snapshot size barely matters locally; the time is dominated by about 6 Redis round-trips per command through Docker Desktop networking."
+   ],
+   "problems": [
+    "A flaky test I wrote: aLateFormerOwnerDoesNotReleaseTheNextOwnersLock failed once in the first full `check`, with RoomBusyException. Root cause: a race in the test itself. Two virtual threads were submitted one after the other with no ordering, so sometimes the 'other' locker (2 s lease) acquired first, and the short-lease owner then timed out waiting. Fix: a latch makes the short-lease owner hold the lock before the second contender is submitted. After the fix it passed 5 targeted reruns and 3 full checks.",
+    "Test-logic mistakes in my own first drafts, caught by running them, not bugs in the production code. (1) In the snapshot round-trip test, disconnecting the only unanswered player closes the round (FR-11), so a later answer got INVALID_STATE. I rewrote the fixture with three players. (2) RedisAdaptersConfigTest expected [LOBBY, QUESTION] RoomChanged events but forgot that join also publishes one: create, join and start give [LOBBY, LOBBY, QUESTION]. (3) The first draft of the multi-instance scenario had Carol answer Q0, which closed the round before any deadline. I removed it so the deadline path is actually exercised.",
+    "API surprise: Spring Data Redis gives no way to type a multi-bulk Lua result as List<String> without an unchecked cast, which -Werror rejects (DefaultRedisScript needs Class<T>). I worked around it with RedisCallback plus scriptingCommands().eval, whose generic <T> return infers without a warning.",
+    "Known limitations, by design and documented, not tested further. Lock fencing: a holder whose 2 s lease expired can still write its save after a new holder took over; only the release is protected. A deadline claimed by an instance that then crashes is lost; the round then ends on the host's next. The Redis lock is not reentrant, unlike the memory one. Lettuce logs a harmless 'Connection is already closed' WARN at Spring context shutdown in RedisAdaptersConfigTest, after Testcontainers has already stopped the container."
+   ],
+   "testsChanged": [
+    "added server/src/test/java/dev/paraquiz/adapter/out/redis/RedisTestSupport.java (helper: container + independent Lettuce connections)",
+    "added server/src/test/java/dev/paraquiz/adapter/out/redis/RedisRoomStoreTest.java (8: mid-game/lobby JSON round-trip, restore continues identically, nanos precision, TTL refresh, exists/delete)",
+    "added server/src/test/java/dev/paraquiz/adapter/out/redis/RedisRoomLockTest.java (7: release incl. on exception, lease TTL, RoomBusy after timeout, 32 virtual threads x 10 increments no lost update, late former owner cannot release new owner's lock)",
+    "added server/src/test/java/dev/paraquiz/adapter/out/redis/RedisRoomEventBusTest.java (6: all event types reach both instances incl. publisher, 200 events in order, type discriminator on wire, failing listener isolation, malformed messages ignored, closed instance)",
+    "added server/src/test/java/dev/paraquiz/adapter/out/redis/RedisDeadlineSchedulerTest.java (8: due boundary, claim once, ordering, reschedule, cancel, re-claim after reschedule, bounded claim, two instances polling concurrently claim 500 pins exactly once)",
+    "added server/src/test/java/dev/paraquiz/adapter/out/redis/RedisTokenRegistryTest.java (8: cross-instance host/session, rejections, revokePlayer/revokeRoom, no plain token stored + TTL on every key)",
+    "added server/src/test/java/dev/paraquiz/adapter/out/redis/RedisJoinRateLimiterTest.java (4: 20/min, shared across instances, per-client, window expiry)",
+    "added server/src/test/java/dev/paraquiz/config/RedisAdaptersConfigTest.java (2: redis profile wires every port to Redis; a game starts through Spring beans)",
+    "added server/src/test/java/dev/paraquiz/MultiInstanceGameTest.java (1: two instances + failover, compared with in-memory reference)",
+    "added server/src/test/java/dev/paraquiz/RedisAnswerLatencyTest.java (2: latency measurement, prints [measure] lines)",
+    "no existing test modified"
+   ],
+   "contractConcerns": [
+    "None: packages/shared and contract/ were not touched. Note for the WebSocket adapter author: RoomEventBus listeners in the redis profile run on one dispatch thread per instance (needed to keep events in order), so building views and enqueueing frames must not block. RoomChanged also reaches the publishing instance only via Redis, so it arrives asynchronously after publish() returns, while in the memory profile it arrives synchronously."
+   ],
+   "portChanges": [
+    "No application port changed.",
+    "server/src/main/resources/application.yml: added management.health.redis.enabled: false (the memory profile would otherwise report health DOWN because Redis is on the classpath). Possible merge overlap if the other agent also edits application.yml.",
+    "New server/src/main/resources/application-redis.yml: spring.data.redis.host=${REDIS_HOST:localhost}, spring.data.redis.port=${REDIS_PORT:6379}, management.health.redis.enabled: true.",
+    "RedisAdaptersConfig defines no QuizRepository bean, so the redis profile only starts once the other agent's profile-independent QuizRepository bean is merged (tests provide one via @TestConfiguration).",
+    "Redis keys/channels used: room:{pin}, lock:room:{pin}, round-deadlines (zset), room-events (pub/sub channel), host-token:{pin}, session:{sha256}, room-sessions:{pin} (hash), join-rate:{clientKey}. The deadline poller (other agent) should call DeadlineScheduler.due(clock.instant()) every ~100 ms and GameCommands.onDeadline for each returned pin; each pin is returned to exactly one instance."
+   ]
+  },
+  "remoteControlDeviceReport": false,
+  "toolsUsed": [
+   "Bash",
+   "Write",
+   "StructuredOutput"
+  ]
+ },
+ {
+  "type": "result",
+  "key": "v2:1f5bd5d90743a0966947e42ba9048a0bc9f5058b3fc7966a209d067a54c000b9",
+  "agentId": "a700b5633f5871552",
+  "result": {
+   "branch": "feature/java-ws",
+   "commits": [
+    "a49adcb feat(server): add wire json mapper with lowercase phase and explicit nulls",
+    "66dae41 feat(server): validate inbound frames against the json schema contract",
+    "2eda010 feat(server): add websocket adapter with rate limit, ping/pong and room fan-out",
+    "272e3c4 feat(server): poll round deadlines every 100 ms",
+    "e54b5e3 feat(server): add quiz rest api and health endpoint",
+    "26e9621 test(server): compare health instance ids between calls",
+    "6104239 feat(server): store quizzes as json files in every profile",
+    "0efe02b style(server): sort imports in application test",
+    "2a92e8b feat(server): serve the web build with spa fallback",
+    "585ab03 test(server): add websocket contract, latency, deadline and robustness tests",
+    "f48a0be feat(server): ignore binary frames instead of closing the socket",
+    "609d103 build: replace node dockerfile with java multi-stage image",
+    "2a847db test(server): check the java command list against the contract"
+   ],
+   "checkOutput": "./gradlew -p server check --rerun-tasks (tail):\n> Task :server:processTestResources\n> Task :server:testClasses\n> Task :server:test\n> Task :server:check\n\nBUILD SUCCESSFUL in 6s\n5 actionable tasks: 5 executed\nJUnit XML totals: tests 407 skipped 0 failures 0 errors 0 (the baseline was 332)\n\nDocker: `docker build -t paraquiz:test .` succeeded. `docker run` then `curl /api/health` returned {\"ok\":true,\"instance\":\"2979ed08-...\"}. GET /api/quizzes returned the seeded web-basics quiz. GET /play/123456 returned 200 text/html and GET /assets/nope.js returned 404. The healthcheck reported \"healthy\". The container ran as uid 100 (paraquiz) with /data/quizzes writable. I removed the container afterwards.",
+   "testCount": 407,
+   "decisions": [
+    "Port change (additive only): new application.port.in.RoomQueries { Optional<GameRoomSnapshot> findRoom(pin) }, implemented by GameService as a plain store.load() without the lock, plus one GameServiceTest. Reason: RoomChanged is published inside the command, before the WS adapter knows which socket the new host/player is. host:resume (and the redis failover case) changes nothing and publishes nothing. So a socket that just bound loads the current state once and then follows events. No existing behaviour changed.",
+    "The JSON mapper lives in adapter.in.ws.json.WireJson (static factory). config/JsonConfig exposes it as the JsonMapper bean, which replaces Boot's auto-configured one, so REST, WS and quiz files share one mapping. It uses a SimpleModule with a Phase ValueSerializer that writes lowercase, inclusion ALWAYS for values and content, and FAIL_ON_UNKNOWN_PROPERTIES disabled. ErrorCode, QuestionFlag and RemovalReason are written by name, Jackson's default.",
+    "ContractSchemas uses SchemaRegistry.withDefaultDialect(DRAFT_2020_12) and getSchema(SchemaLocation.of(\"https://contract.paraquiz.invalid/\" + path), stream, JSON). It loads lazily and caches. The REST adapter has its own ~20-line copy (QuizInputValidator) because ArchitectureTest forbids adapter.in.rest -> adapter.in.ws.",
+    "Inbound pipeline (InboundFrameParser, pure Java, unit tested): readTree, then a type check against a known set (unknown type gets an INVALID_PAYLOAD ack when an id can be extracted), then client-message.json, then commands/<type>.payload.json. For a bad payload the per-command error is reported first because the oneOf message is useless. Ack error 'message' carries the first violation, capped at 200 chars. A test asserts that the Java command set equals the consts in client-message.json.",
+    "Per connection: a ConcurrentWebSocketSessionDecorator (5 s, 512 KB). All outbound frames (acks, states, pings, removed) go through one SerialExecutor per connection on a shared virtual-thread executor, which keeps per-session order and keeps work off the publisher thread. State delivery coalesces: an AtomicReference holds the newest pending RoomProjection, and states with version <= last sent are dropped. RoomProjection restores GameRoom once per event and is shared by all local sockets of the room; its projections are synchronized.",
+    "Bind order on create/resume/join/rejoin: set binding (reset lastVersionSent and delivery), queue the ack, add the connection to the room, then load the initial state. The client therefore always gets the ack before the first state of its new role. Re-binding a socket from player A to another identity marks A disconnected if no other local socket holds A.",
+    "On disconnect, setConnected(false) is called only if no OTHER open local socket is bound to the same player. Without this, the old socket's close arriving after a reload's rejoin would wrongly mark the player offline. A test covers this. It cannot see sockets on other instances.",
+    "PlayerRemoved and RoomClosed unbind synchronously on the publisher thread, before queuing player:removed, so the RoomChanged that follows a kick never reaches the kicked socket. Its later answers get NOT_AUTHORIZED.",
+    "Frames over 4 KB close the socket with 1009: session.setTextMessageSizeLimit(4096) plus a defensive check of getPayloadLength. Binary frames are ignored and rate limited, not closed with 1003 (Spring's default), so a stray frame does not drop a player.",
+    "The token bucket reads time from the injected InstantSource, so tests with a frozen clock are deterministic. A refused message gets a RATE_LIMITED ack when its id can be extracted. At 5 consecutive violations the socket closes with 1008.",
+    "Latency: on connect the server sends one sys:ping and then pings every paraquiz.ws.ping-interval-ms (default 2000) via @Scheduled. RTT = clock.millis() - t into RttWindow(10). sentAt is recorded after the first player:state of a question (keyed by questionIndex and startedAt) is written. compensation = LatencyCompensation.compensation(sentAt - startedAt, rtt.min()), and fanoutDelay is 0 if nothing was recorded for that question.",
+    "Client key: the first X-Forwarded-For entry, else the remote address, as specified. Note: XFF is trusted unconditionally, which is fine behind nginx. Exposed directly, a client can spoof it to bypass the join limit.",
+    "WS, scheduler and file adapters are plain classes wired in config (WebSocketConfig with @EnableWebSocket, SchedulingConfig with @EnableScheduling plus the DeadlinePoller bean, QuizStorageConfig). REST controllers are @RestController picked up by component scan. WebConfig registers /** with the SpaFallbackResourceResolver, which replaces Boot's default static mapping.",
+    "Allowed origins: paraquiz.allowed-origins (env ALLOWED_ORIGINS), default http://localhost:5173, http://localhost:3000, http://localhost:8080. A request with no Origin header (non-browser, e.g. the JDK client or k6) is accepted by Spring's origin check.",
+    "REST: POST reads the InputStream itself, capped at 100 KB + 1 byte. An oversized body returns 413 with {error:INVALID_PAYLOAD, issues}; a schema violation returns 400 with zod-like issues {code, path:[...], message}, with networknt keywords mapped to too_small, too_big, invalid_type, invalid_format and custom. The rules JSON Schema cannot express (trim, then non-blank; correctIndex < choices.length) are reported with zod's paths. 404 returns exactly {error:\"QUIZ_NOT_FOUND\"}. createdAt is formatted like JS toISOString (millis plus Z).",
+    "FileQuizRepository has no in-memory cache, on purpose: in the redis profile several instances share the volume, and a quiz created on one instance must be startable on another. Ids must match [A-Za-z0-9_-]{1,100}; anything else is unknown, which closes path traversal via GET /api/quizzes/{id} and host:create. Writes go to createTempFile in the same dir, then chmod 644, then ATOMIC_MOVE with REPLACE_EXISTING (falling back to a plain replace). Corrupt or invalid files are skipped with a warning. The seeds (classpath*:seed/*.json, read via Spring's resolver) are written only when the directory has no *.json.",
+    "InMemoryQuizRepository was removed from MemoryAdaptersConfig (the class is kept as a test fake and its javadoc updated). The QuizRepository bean is now profile-independent (config/QuizStorageConfig). ParaquizApplicationTest gained a test that asserts FileQuizRepository and the web-basics seed.",
+    "Test-only config: src/test/resources/config/application.yml sets paraquiz.data-dir=build/test-data/quizzes, so tests never write into the source tree. Boot also reads classpath:/config/application.yml, which overrides the main file. src/test/resources/static/index.html provides a shell for the SPA tests.",
+    "build.gradle.kts: processResources also copies rootProject apps/web/dist into static/ (an empty tree when dist is absent) and declares dist as an optional input. I verified with a real `npm run build -w @paraquiz/web` that dist ends up in build/resources/main/static, then deleted dist.",
+    "Dockerfile has three stages. node:26-alpine runs npm ci and builds the web. eclipse-temurin:25-jdk resolves Gradle dependencies in their own cached layer, then runs bootJar -x test with apps/web/dist copied in. eclipse-temurin:25-jre-alpine (it exists) runs as non-root user paraquiz, with ENV PORT=3000 and DATA_DIR=/data/quizzes, VOLUME /data, EXPOSE 3000, a wget HEALTHCHECK on /api/health, and -XX:MaxRAMPercentage=75. .dockerignore now also excludes build/, .gradle/, worktrees, docs, deploy and e2e."
+   ],
+   "problems": [
+    "networknt 3.0.9: the first schema load failed with InvalidSchemaException \"'messages/client-message.json' is not a valid $id\". The exported $ids are relative, and getSchema(InputStream) has no base IRI. Fix: getSchema(SchemaLocation.of(absoluteBase + path), stream, InputFormat.JSON).",
+    "networknt oneOf errors are uninformative (\": must be valid to one and only one schema, but 0 are valid\"). A unit test expecting a clear message for a command without an id failed. Fix: the parser reports the per-command payload schema error first and uses an explicit 'id must be a non-negative integer' reason.",
+    "Records nested in a package-private sealed interface: a compact canonical constructor without 'public' does not compile (\"attempting to assign stronger access privileges; was public\"). Fixed by adding public.",
+    "${random.uuid} in paraquiz.instance-id is re-evaluated on EVERY placeholder resolution. My first health test injected the property with @Value and compared it with the endpoint's value; they differed and the test failed. I had committed that step without noticing that the check run was red (my grep filter missed it), and fixed it in the next commit (26e9621) by comparing two health responses instead. Real consequence: any second @Value(\"${paraquiz.instance-id}\") (e.g. in the redis adapters) gets a DIFFERENT id unless INSTANCE_ID is set.",
+    "Origin test: the JDK client's CompletionException wraps WebSocketHandshakeException, whose root cause is the internal jdk...CheckFailedException, so hasRootCauseInstanceOf failed. Asserting on .cause() works and confirms the server answers 403. The test also checks that an allowed origin connects, so a JDK restricted-header rejection cannot make the test pass by accident.",
+    "Jackson 3 API differences, checked with javap against the jars: ValueSerializer and SerializationContext (instead of JsonSerializer and SerializerProvider), JsonNode.isString() and stringValue() (textValue and asText are final legacy accessors), and MapperBuilder.changeDefaultPropertyInclusion(UnaryOperator<JsonInclude.Value>). Jackson annotations are still com.fasterxml.jackson.annotation (2.21).",
+    "No flaky tests observed: I ran all adapter.in.* tests 5 times with --rerun and got 0 failures. To avoid timing flakiness, the RTT/compensation and deadline tests run in their own Spring context with a @Primary frozen ManualClock and the periodic pinger effectively disabled (paraquiz.ws.ping-interval-ms=600000). That makes the numbers exact: response times of 1000 ms vs 700 ms, and the deadline closing between +5.7 s and +5.8 s. Each test socket uses a distinct fake X-Forwarded-For, so the in-memory join limiter (20/min per key) cannot leak between tests in the shared context.",
+    "Rate-limit burst test (43 frames -> the last one gets RATE_LIMITED) assumes the 43 frames are sent within about 150 ms (refill 20/s). It passed every run locally but could be timing-sensitive on a very slow CI machine.",
+    "Commit 609d103 (build: Dockerfile) also contains a small FileQuizRepository change (chmod 644 on the temp file before the move). I found it during the docker smoke test, where files came out 0600, and it went into the same commit instead of a separate one."
+   ],
+   "testsChanged": [
+    "server/src/test/java/dev/paraquiz/application/GameServiceTest.java (added @Nested RoomQueries test for findRoom; nothing else changed)",
+    "server/src/test/java/dev/paraquiz/ParaquizApplicationTest.java (added quizzesAreStoredInFilesInEveryProfileAndTheSampleIsSeeded; imports sorted)",
+    "NEW server/src/test/java/dev/paraquiz/adapter/in/ws/json/WireJsonTest.java",
+    "NEW server/src/test/java/dev/paraquiz/adapter/in/ws/json/InboundFrameParserTest.java",
+    "NEW server/src/test/java/dev/paraquiz/adapter/in/ws/ContractTest.java (full scripted game over real /ws; every frame of every socket validated against server-message.json plus views/*.json or commands/<type>.ack.json; plus a negative test showing the schemas catch uppercase phase and omitted nulls)",
+    "NEW server/src/test/java/dev/paraquiz/adapter/in/ws/GameSocketIntegrationTest.java (full game host+3 players, NFR-1 raw-JSON check, garbage/unknown/invalid/oversized(1009)/binary frames, unbound or other-pin answer NOT_AUTHORIZED, rate limit RATE_LIMITED and 1008, kick, rejoin keeps score, old-socket close after rejoin, origin 403/allowed, host:resume)",
+    "NEW server/src/test/java/dev/paraquiz/adapter/in/ws/LatencyAndDeadlineTest.java (frozen ManualClock context: RTT 300 ms -> responseTimeMs 700 vs 1000; deadline poller closes the round exactly after limit+grace+max)",
+    "NEW server/src/test/java/dev/paraquiz/adapter/in/ws/{TestSocket,GameFixture,ManualClock}.java (JDK WebSocket client with the since-index waits, id->command map for ack schema checks)",
+    "NEW server/src/test/java/dev/paraquiz/adapter/in/scheduler/DeadlinePollerTest.java",
+    "NEW server/src/test/java/dev/paraquiz/adapter/in/rest/QuizRestTest.java",
+    "NEW server/src/test/java/dev/paraquiz/adapter/in/rest/SpaFallbackTest.java",
+    "NEW server/src/test/java/dev/paraquiz/adapter/out/file/FileQuizRepositoryTest.java (@TempDir)",
+    "NEW server/src/test/resources/config/application.yml, server/src/test/resources/static/index.html"
+   ],
+   "contractConcerns": [
+    "The contract leaves the shape of REST 'issues' open (only `issues` is named). I emit zod-like {code, path: (string|int)[], message}, because apps/web/src/host/quizErrors.ts reads issue.code and issue.path. If the web client is meant to use the server issues directly, the contract should pin this shape.",
+    "AckError.message is optional, not nullable, with additionalProperties:false. The Java Error record therefore needs @JsonInclude(NON_NULL) on that one component, while everything else must ALWAYS include nulls. This asymmetry is easy to break, and ContractTest guards it.",
+    "server-message.json types ack.result only as a loose {ok:boolean}. Per-command ack shapes are enforced only because the test client remembers which command each id belonged to. A wire frame alone cannot be checked against its specific ack schema.",
+    "The contract does not cover POST /api/quizzes returning 413 for a body over 100 KB (body {error:'INVALID_PAYLOAD', issues}); it only documents 400."
+   ],
+   "portChanges": [
+    "application.port.in: NEW interface RoomQueries { Optional<GameRoomSnapshot> findRoom(String pin); }, implemented by GameService, so the GameService bean is also injectable as RoomQueries. GameCommands and all port.out interfaces are unchanged.",
+    "QuizRepository is now provided in EVERY profile by config/QuizStorageConfig (FileQuizRepository). The redis profile must NOT define a QuizRepository bean, or there will be two. MemoryAdaptersConfig no longer defines one.",
+    "New profile-independent config classes the redis branch will merge with: JsonConfig (defines the JsonMapper bean = WireJson.mapper(), replacing Boot's; if the redis adapters serialize snapshots they can inject it or build their own mapper), WebSocketConfig (@EnableWebSocket, bean 'socketExecutor' = virtual-thread ExecutorService, WsSettings, GameSocketHandler, which subscribes to RoomEventBus in its constructor), SchedulingConfig (@EnableScheduling plus the DeadlinePoller bean, which calls DeadlineScheduler.due(now) every paraquiz.deadline-poll-ms=100 and GameCommands.onDeadline for each PIN), WebConfig (/** static resources plus the SPA fallback).",
+    "The WS adapter expects the RoomEventBus to deliver EVERY event (RoomChanged, PlayerRemoved, RoomClosed) to EVERY instance, including the publishing one. It drops stale versions itself (per-connection version guard), so out-of-order delivery from Redis pub/sub is tolerated. It needs RoomChanged.snapshot() to be a full GameRoomSnapshot (it calls GameRoom.restore on it).",
+    "New properties in application.yml: paraquiz.allowed-origins (env ALLOWED_ORIGINS), paraquiz.ws.ping-interval-ms (2000), paraquiz.deadline-poll-ms (100, code default), paraquiz.max-players-per-room (unchanged, from DomainConfig). paraquiz.instance-id is still ${INSTANCE_ID:${random.uuid}}. Warning: random.uuid gives a different value on every @Value resolution, so the redis adapters should not resolve it separately if they need the same id as /api/health (docker-compose sets INSTANCE_ID, so it is fine there).",
+    "Dockerfile now builds the Java server (port 3000, DATA_DIR=/data/quizzes, non-root, HEALTHCHECK on /api/health). docker-compose.yml was not changed; its SPRING_PROFILES_ACTIVE=redis needs the redis branch."
+   ]
+  },
+  "remoteControlDeviceReport": false,
+  "toolsUsed": [
+   "Bash",
+   "StructuredOutput"
+  ]
+ }
+]

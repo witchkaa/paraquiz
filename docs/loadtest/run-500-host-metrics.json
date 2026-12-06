@@ -1,0 +1,200 @@
+{
+  "startedAt": "2026-12-06T21:40:59.211Z",
+  "rooms": 4,
+  "players": 500,
+  "joined": 500,
+  "finishedRooms": 4,
+  "rounds": [
+    {
+      "room": 0,
+      "question": 0,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 3923
+    },
+    {
+      "room": 3,
+      "question": 0,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 4002
+    },
+    {
+      "room": 2,
+      "question": 0,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 3986
+    },
+    {
+      "room": 1,
+      "question": 0,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 3983
+    },
+    {
+      "room": 2,
+      "question": 1,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 3960
+    },
+    {
+      "room": 0,
+      "question": 1,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 4000
+    },
+    {
+      "room": 3,
+      "question": 1,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 4002
+    },
+    {
+      "room": 1,
+      "question": 1,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 3984
+    },
+    {
+      "room": 2,
+      "question": 2,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 4009
+    },
+    {
+      "room": 1,
+      "question": 2,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 3958
+    },
+    {
+      "room": 0,
+      "question": 2,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 4008
+    },
+    {
+      "room": 3,
+      "question": 2,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 4007
+    },
+    {
+      "room": 3,
+      "question": 3,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 3988
+    },
+    {
+      "room": 2,
+      "question": 3,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 4006
+    },
+    {
+      "room": 1,
+      "question": 3,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 4011
+    },
+    {
+      "room": 0,
+      "question": 3,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 4010
+    },
+    {
+      "room": 2,
+      "question": 4,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 4010
+    },
+    {
+      "room": 3,
+      "question": 4,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 4016
+    },
+    {
+      "room": 1,
+      "question": 4,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 4016
+    },
+    {
+      "room": 0,
+      "question": 4,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 4007
+    },
+    {
+      "room": 2,
+      "question": 5,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 3877
+    },
+    {
+      "room": 3,
+      "question": 5,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 3919
+    },
+    {
+      "room": 1,
+      "question": 5,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 3944
+    },
+    {
+      "room": 0,
+      "question": 5,
+      "answered": 125,
+      "players": 125,
+      "revealAfterMs": 4026
+    }
+  ],
+  "analytics": [
+    {
+      "room": 2,
+      "participants": 125,
+      "kr20": -0.10484389053064369
+    },
+    {
+      "room": 3,
+      "participants": 125,
+      "kr20": -0.0975225746700624
+    },
+    {
+      "room": 1,
+      "participants": 125,
+      "kr20": -0.31873381294964015
+    },
+    {
+      "room": 0,
+      "participants": 125,
+      "kr20": -0.20104109589041091
+    }
+  ],
+  "finishedAt": "2026-12-06T21:41:36.550Z"
+}

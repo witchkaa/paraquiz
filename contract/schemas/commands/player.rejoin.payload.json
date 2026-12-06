@@ -1,0 +1,20 @@
+{
+  "$id": "commands/player.rejoin.payload.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "pin": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+    },
+    "sessionToken": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 128
+    }
+  },
+  "required": [
+    "pin",
+    "sessionToken"
+  ]
+}

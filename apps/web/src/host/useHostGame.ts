@@ -1,8 +1,8 @@
 import type { HostView } from '@paraquiz/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { type CommandResult, getConnection, send } from '../lib/connection.ts'
 import { errorMessage } from '../lib/errors.ts'
 import { getHostToken } from '../lib/session.ts'
-import { type AckResult, emitWithAck, getSocket } from '../lib/socket.ts'
 
 export interface HostGame {
   view: HostView | null
@@ -28,7 +28,7 @@ export function useHostGame(pin: string): HostGame {
   pinRef.current = pin
 
   useEffect(() => {
-    const socket = getSocket()
+    const connection = getConnection()
     const onState = (view: HostView) => {
       if (view.pin !== pinRef.current) return
       setState({ view, receivedAt: Date.now() })
@@ -39,24 +39,26 @@ export function useHostGame(pin: string): HostGame {
         setUnauthorized(true)
         return
       }
-      const res = await emitWithAck('host:resume', { pin, hostToken })
-      if (!res.ok) {
-        if (res.error === 'NOT_AUTHORIZED' || res.error === 'ROOM_NOT_FOUND') setUnauthorized(true)
-        setError(errorMessage(res.error))
+      const res = await send('host:resume', { pin, hostToken })
+      if (res.ok) {
+        setError(null)
+        return
       }
+      if (res.error === 'NOT_AUTHORIZED' || res.error === 'ROOM_NOT_FOUND') setUnauthorized(true)
+      setError(errorMessage(res.error))
     }
 
-    socket.on('host:state', onState)
-    socket.on('connect', resume)
-    if (socket.connected) void resume()
+    const offState = connection.on('host:state', onState)
+    const offOpen = connection.onOpen(() => void resume())
+    if (connection.status === 'open') void resume()
     return () => {
-      socket.off('host:state', onState)
-      socket.off('connect', resume)
+      offState()
+      offOpen()
     }
   }, [pin])
 
   const run = useCallback(
-    async (fn: (hostToken: string) => Promise<AckResult<'host:start'>>) => {
+    async (fn: (hostToken: string) => Promise<CommandResult<'host:start'>>) => {
       const hostToken = getHostToken(pin)
       if (!hostToken) {
         setError(errorMessage('NOT_AUTHORIZED'))
@@ -69,16 +71,15 @@ export function useHostGame(pin: string): HostGame {
   )
 
   const start = useCallback(
-    () => run((hostToken) => emitWithAck('host:start', { pin, hostToken })),
+    () => run((hostToken) => send('host:start', { pin, hostToken })),
     [run, pin],
   )
   const next = useCallback(
-    () => run((hostToken) => emitWithAck('host:next', { pin, hostToken })),
+    () => run((hostToken) => send('host:next', { pin, hostToken })),
     [run, pin],
   )
   const kick = useCallback(
-    (playerId: string) =>
-      run((hostToken) => emitWithAck('host:kick', { pin, hostToken, playerId })),
+    (playerId: string) => run((hostToken) => send('host:kick', { pin, hostToken, playerId })),
     [run, pin],
   )
   const clearError = useCallback(() => setError(null), [])

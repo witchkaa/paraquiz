@@ -1,116 +1,139 @@
-# ParaQuiz — архітектурний план
+# ParaQuiz — архітектурний план v2
 
-> Похідний від [`spec.md`](spec.md). Рішення з альтернативами винесені в [ADR](adr/).
+> Похідний від [`spec.md`](spec.md) v2. Рішення з альтернативами — в [ADR](adr/).
+> v1 (Node.js, один процес) лишився в історії git: гілки `feature/server`, `feature/web`. Чому перейшли — [ADR-0009](adr/0009-java-backend.md).
 
-## 1. Загальна схема
+## 1. Розгортання
 
 ```mermaid
 flowchart LR
-  subgraph Browser["Браузери"]
-    H["Host UI<br/>(ноутбук + проєктор)"]
-    P1["Player UI<br/>(телефон)"]
-    P2["Player UI<br/>(телефон)"]
+  subgraph Clients["Браузери"]
+    H["Host UI<br/>ноутбук + проєктор"]
+    P["Player UI × 1000<br/>телефони"]
   end
 
-  subgraph Server["Node.js сервер (один процес)"]
-    HTTP["Express<br/>REST /api/quizzes<br/>+ статика web"]
-    WS["Socket.IO gateway<br/>валідація zod"]
-    RM["RoomManager<br/>PIN → GameRoom"]
-    GR["GameRoom<br/>чиста state machine"]
-    QS["QuizStore<br/>JSON-файли"]
+  N["nginx<br/>балансувальник<br/>WebSocket upgrade"]
+
+  subgraph Cluster["Stateless інстанси (Spring Boot 4, Java 25)"]
+    S1["server-1"]
+    S2["server-2"]
   end
 
-  H -- "REST" --> HTTP
-  H <-- "WebSocket" --> WS
-  P1 <-- "WebSocket" --> WS
-  P2 <-- "WebSocket" --> WS
-  HTTP --> QS
-  WS --> RM --> GR
-  RM --> QS
+  R[("Redis<br/>стан кімнат · локи<br/>pub/sub · дедлайни<br/>rate limit")]
+  F[("Квізи<br/>JSON-файли")]
 
-  SH["packages/shared<br/>протокол + схеми"]
-  SH -. "типи" .-> Browser
-  SH -. "типи + валідація" .-> WS
+  H -- "HTTPS + WS" --> N
+  P -- "WS" --> N
+  N --> S1 & S2
+  S1 <--> R
+  S2 <--> R
+  S1 & S2 --> F
 ```
 
-## 2. Структура монорепозиторію
+Будь-який інстанс обслуговує будь-яку кімнату ([ADR-0011](adr/0011-redis-stateless-instances.md)).
+Гравці однієї кімнати можуть сидіти на різних інстансах — зміни розходяться через Redis pub/sub.
 
+## 2. Гексагональна архітектура сервера
+
+```mermaid
+flowchart TB
+  subgraph in["Вхідні адаптери"]
+    WS["adapter.in.ws<br/>WebSocket, конверти,<br/>JSON Schema, rate limit, ping/pong"]
+    REST["adapter.in.rest<br/>/api/quizzes, /api/health"]
+  end
+
+  subgraph app["application"]
+    GS["GameService<br/>use cases"]
+    PIN(["port.in"])
+    POUT(["port.out:<br/>RoomStore · RoomLock · RoomEventBus<br/>DeadlineScheduler · JoinRateLimiter<br/>QuizRepository · TokenRegistry"])
+  end
+
+  subgraph dom["domain (чиста Java, без Spring)"]
+    GR["GameRoom<br/>state machine"]
+    SC["Scoring"]
+    LC["LatencyCompensation"]
+    IA["ItemAnalysis"]
+    VW["ViewProjector<br/>HostView / PlayerView"]
+  end
+
+  subgraph out["Вихідні адаптери"]
+    RD["adapter.out.redis"]
+    MEM["adapter.out.memory"]
+    FILE["adapter.out.file"]
+  end
+
+  WS --> PIN --> GS
+  REST --> PIN
+  GS --> GR & VW
+  GR --> SC & LC & IA
+  GS --> POUT
+  RD -.implements.-> POUT
+  MEM -.implements.-> POUT
+  FILE -.implements.-> POUT
 ```
-packages/shared   # контракт: типи подій, zod-схеми, константи. Без залежностей від сервера/клієнта
-apps/server       # Express + Socket.IO; domain/ (чиста логіка) окремо від transport/
-apps/web          # React + Vite; host/ і player/ — дві окремі «аплікації» з одним роутером
-e2e/              # Playwright: повна гра з ведучим і кількома гравцями
+
+Правила залежностей перевіряє `ArchitectureTest` (ArchUnit) — порушення ламає збірку ([ADR-0015](adr/0015-hexagonal-architecture.md)).
+
+## 3. Шлях однієї відповіді через кластер
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant P as Гравець (на server-2)
+  participant S2 as server-2
+  participant R as Redis
+  participant S1 as server-1
+  participant H as Ведучий (на server-1)
+
+  P->>S2: player:answer {q, choice}
+  Note over S2: JSON Schema ✓ · rate limit ✓<br/>compensation = fanout + minRTT (≤500 мс)
+  S2->>R: SET lock:room:PIN NX PX 2000
+  S2->>R: GET room:PIN
+  Note over S2: GameRoom.answer(...) — чистий домен
+  S2->>R: SET room:PIN (version+1)
+  S2->>R: PUBLISH room-events {PIN, version}
+  S2->>R: EVAL unlock (лише свій токен)
+  S2-->>P: ack {ok:true}
+  R-->>S1: room-events {PIN}
+  R-->>S2: room-events {PIN}
+  S1-->>H: host:state (answeredCount+1)
+  S2-->>P: player:state (myAnswer)
 ```
 
-Чому монорепо з `shared`: протокол — єдине місце, де сервер і клієнт мусять збігатися.
-Якщо його змінити, TypeScript підсвітить обидві сторони одразу. Це також дозволило
-**паралельну розробку агентами**: спершу зафіксували контракт, потім два агенти незалежно
-реалізували сервер і клієнт (див. [ai-log](ai-log/)).
-
-## 3. Стан гри (state machine)
+## 4. Стан гри
 
 ```mermaid
 stateDiagram-v2
   [*] --> lobby: host:create
   lobby --> question: host:start (≥1 гравець)
-  question --> reveal: час сплив / усі відповіли / host:next
+  question --> reveal: дедлайн (DeadlineScheduler) / усі підключені відповіли / host:next
   reveal --> leaderboard: host:next
-  leaderboard --> question: host:next (є ще питання)
-  leaderboard --> finished: host:next (останнє питання)
   reveal --> finished: host:next (останнє питання)
-  finished --> [*]: GC через 30 хв
+  leaderboard --> question: host:next
+  finished --> [*]: TTL у Redis 30 хв
+  note right of finished: ItemAnalysis → HostView.analytics
 ```
 
-`GameRoom` не знає про сокети й таймери. Він приймає команди (`join`, `answer`, `next`, `tick`)
-і повертає новий стан; час приходить через ін'єктований `Clock`. Тому всю логіку можна покрити
-швидкими детермінованими юніт-тестами (NFR-6).
-
-## 4. Протокол
-
-Сервер — єдине джерело правди (NFR-2). Після кожної зміни сервер шле **повний знімок** стану,
-персоналізований під роль: `host:state` ведучому, `player:state` кожному гравцю окремо.
-Деталі — у [`packages/shared/src/protocol.ts`](../packages/shared/src/protocol.ts).
-
-```mermaid
-sequenceDiagram
-  participant H as Host
-  participant S as Server
-  participant P as Player
-  H->>S: host:create {quizId}
-  S-->>H: ack {pin, hostToken}
-  P->>S: player:join {pin, nickname}
-  S-->>P: ack {playerId, sessionToken}
-  S-->>H: host:state (lobby, players+1)
-  H->>S: host:start
-  S-->>H: host:state (question, correctIndex прихований до reveal)
-  S-->>P: player:state (question БЕЗ правильної відповіді)
-  P->>S: player:answer {questionIndex, choiceIndex}
-  Note over S: час фіксує сервер
-  S-->>H: host:state (answeredCount+1)
-  Note over S: усі відповіли → reveal
-  S-->>H: host:state (reveal: correctIndex, counts)
-  S-->>P: player:state (lastResult: correct, +points)
-```
-
-## 5. Підрахунок балів (FR-13)
+## 5. Чесний таймінг ([ADR-0012](adr/0012-latency-compensation-rate-limit.md))
 
 ```
-якщо правильно: points = round(1000 × (1 − elapsed / limit / 2)) + streakBonus
-streakBonus     = min(streak − 1, 5) × 100   // друга правильна поспіль дає +100, максимум +500
-інакше: 0, streak = 0
+reaction     = receivedAt − sentAt − RTT
+compensation = min( (sentAt − startedAt) + minRTT(останні 10 пінгів), 500 мс )
+elapsed      = clamp(receivedAt − startedAt − compensation, 0, timeLimit)
+points       = round(1000 × (1 − elapsed/limit/2)) + min(streak − 1, 5) × 100
 ```
 
-## 6. Задачі для агентів
+## 6. Задачі для агентів (хвиля 2)
 
-| #   | Задача                                                 | Агент                     | Гілка            | Залежить від |
-| --- | ------------------------------------------------------ | ------------------------- | ---------------- | ------------ |
-| T1  | Контракт `packages/shared`                             | людина + architect        | `main`           | —            |
-| T2  | `GameRoom` + scoring (TDD)                             | test-writer → implementer | `feature/server` | T1           |
-| T3  | Socket.IO gateway, RoomManager, QuizStore, REST        | implementer               | `feature/server` | T2           |
-| T4  | Host UI: список квізів, редактор, лобі, гра, подіум    | implementer               | `feature/web`    | T1           |
-| T5  | Player UI: вхід, відповідь, результат, перепідключення | implementer               | `feature/web`    | T1           |
-| T6  | e2e повної гри (Playwright)                            | test-writer               | `feature/e2e`    | T3, T5       |
-| T7  | Незалежне рев'ю: безпека, real-time, UX                | reviewer ×3               | —                | T6           |
-| T8  | Docker + CI                                            | implementer               | `main`           | T3, T5       |
+| # | Задача | Агенти | Гілка | Залежить |
+|---|---|---|---|---|
+| T9 | Контракт v2, ADR 0009–0016, каркас Gradle | людина + головний агент | `feature/v2` | — |
+| T10 | Порт 130 TS-тестів домену в JUnit + нові тести (компенсація, аналітика) | test-writer | `feature/java-core` | T9 |
+| T11 | Домен + application + in-memory адаптери, ArchUnit | implementer | `feature/java-core` | T10 |
+| T12 | Web: WebSocket-клієнт з конвертами, reconnect, pong, екран аналітики, CSV | implementer | `feature/web-v2` | T9 |
+| T13 | WebSocket + REST + file адаптери, контрактні тести | implementer | `feature/java-ws` | T11 |
+| T14 | Redis-адаптери, Testcontainers, тест failover | implementer | `feature/java-redis` | T11 |
+| T15 | docker compose (nginx + 2 інстанси + Redis), e2e, k6 | implementer + test-writer | `feature/v2` | T13, T14 |
+| T16 | Панель рев'ю: безпека, розподілені системи, архітектура | reviewer × 3 | — | T15 |
 
-T2–T3 і T4–T5 ішли **паралельно** в окремих git worktrees.
+T10–T11 ∥ T12, потім T13 ∥ T14 — паралельно в окремих git worktrees.

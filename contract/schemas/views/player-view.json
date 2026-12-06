@@ -1,0 +1,193 @@
+{
+  "$id": "views/player-view.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "role": {
+      "type": "string",
+      "const": "player"
+    },
+    "pin": {
+      "type": "string"
+    },
+    "phase": {
+      "type": "string",
+      "enum": [
+        "lobby",
+        "question",
+        "reveal",
+        "leaderboard",
+        "finished"
+      ]
+    },
+    "quizTitle": {
+      "type": "string"
+    },
+    "serverNow": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "playerId": {
+      "type": "string"
+    },
+    "nickname": {
+      "type": "string"
+    },
+    "score": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "rank": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "totalPlayers": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "questionIndex": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "totalQuestions": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "question": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "choicesCount": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "timeLimitSec": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "startedAt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "endsAt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "text",
+            "choicesCount",
+            "timeLimitSec",
+            "startedAt",
+            "endsAt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "myAnswer": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "lastResult": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "correct": {
+              "type": "boolean"
+            },
+            "pointsGained": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "streak": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "correctIndex": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "responseTimeMs": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "correct",
+            "pointsGained",
+            "streak",
+            "correctIndex",
+            "responseTimeMs"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "role",
+    "pin",
+    "phase",
+    "quizTitle",
+    "serverNow",
+    "playerId",
+    "nickname",
+    "score",
+    "rank",
+    "totalPlayers",
+    "questionIndex",
+    "totalQuestions",
+    "question",
+    "myAnswer",
+    "lastResult"
+  ],
+  "additionalProperties": false
+}

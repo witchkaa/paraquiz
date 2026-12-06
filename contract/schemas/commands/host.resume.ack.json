@@ -1,0 +1,56 @@
+{
+  "$id": "commands/host.resume.ack.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": false
+        },
+        "error": {
+          "type": "string",
+          "enum": [
+            "INVALID_PAYLOAD",
+            "QUIZ_NOT_FOUND",
+            "ROOM_NOT_FOUND",
+            "ROOM_FULL",
+            "GAME_ALREADY_STARTED",
+            "NICKNAME_TAKEN",
+            "NOT_AUTHORIZED",
+            "INVALID_STATE",
+            "NO_PLAYERS",
+            "ALREADY_ANSWERED",
+            "TOO_LATE",
+            "WRONG_QUESTION",
+            "KICKED",
+            "RATE_LIMITED",
+            "INTERNAL"
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ok",
+        "error"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

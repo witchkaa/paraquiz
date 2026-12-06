@@ -1,0 +1,25 @@
+{
+  "$id": "commands/host.kick.payload.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "pin": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+    },
+    "hostToken": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 128
+    },
+    "playerId": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "pin",
+    "hostToken",
+    "playerId"
+  ]
+}

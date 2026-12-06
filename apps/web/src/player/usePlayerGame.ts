@@ -1,9 +1,9 @@
 import type { PlayerView } from '@paraquiz/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { getConnection, send } from '../lib/connection.ts'
 import { errorMessage, REMOVED_MESSAGES } from '../lib/errors.ts'
 import { clearPlayerSession, getPlayerSession } from '../lib/session.ts'
-import { emitWithAck, getSocket } from '../lib/socket.ts'
 
 export interface PlayerGame {
   view: PlayerView | null
@@ -32,7 +32,7 @@ export function usePlayerGame(pin: string): PlayerGame {
   viewRef.current = state.view
 
   useEffect(() => {
-    const socket = getSocket()
+    const connection = getConnection()
     const leave = (message: string, keepPin: boolean) => {
       clearPlayerSession(pin)
       const target = keepPin ? `/play?pin=${pin}` : '/play'
@@ -43,7 +43,7 @@ export function usePlayerGame(pin: string): PlayerGame {
       if (view.pin !== pin) return
       setState({ view, receivedAt: Date.now() })
     }
-    const onRemoved = (reason: 'KICKED' | 'ROOM_CLOSED') => {
+    const onRemoved = ({ reason }: { reason: 'KICKED' | 'ROOM_CLOSED' }) => {
       leave(REMOVED_MESSAGES[reason], false)
     }
     const resume = async () => {
@@ -52,7 +52,7 @@ export function usePlayerGame(pin: string): PlayerGame {
         navigate(`/play?pin=${pin}`, { replace: true })
         return
       }
-      const res = await emitWithAck('player:rejoin', { pin, sessionToken: session.sessionToken })
+      const res = await send('player:rejoin', { pin, sessionToken: session.sessionToken })
       if (res.ok) {
         setError(null)
         return
@@ -64,14 +64,14 @@ export function usePlayerGame(pin: string): PlayerGame {
       leave(errorMessage(res.error), res.error !== 'ROOM_NOT_FOUND')
     }
 
-    socket.on('player:state', onState)
-    socket.on('player:removed', onRemoved)
-    socket.on('connect', resume)
-    if (socket.connected) void resume()
+    const offState = connection.on('player:state', onState)
+    const offRemoved = connection.on('player:removed', onRemoved)
+    const offOpen = connection.onOpen(() => void resume())
+    if (connection.status === 'open') void resume()
     return () => {
-      socket.off('player:state', onState)
-      socket.off('player:removed', onRemoved)
-      socket.off('connect', resume)
+      offState()
+      offRemoved()
+      offOpen()
     }
   }, [pin, navigate])
 
@@ -82,7 +82,12 @@ export function usePlayerGame(pin: string): PlayerGame {
       const questionIndex = view.questionIndex
       setSentFor(questionIndex)
       setError(null)
-      const res = await emitWithAck('player:answer', { pin, questionIndex, choiceIndex })
+      const payload = { pin, questionIndex, choiceIndex }
+      let res = await send('player:answer', payload)
+      // Failover (NFR-9): a tap that hits a dying server instance resolves NETWORK. Retry once: the connection
+      // queues it until the socket is back and player:rejoin has run (onOpen hooks go first). Safe because the
+      // server answers a duplicate with ALREADY_ANSWERED. Found by e2e/failover.spec.ts.
+      if (!res.ok && res.error === 'NETWORK') res = await send('player:answer', payload)
       if (res.ok || res.error === 'ALREADY_ANSWERED') return
       setSentFor(null)
       setError(errorMessage(res.error))

@@ -1,0 +1,8 @@
+# Profile redis (ADR-0011): stateless instances sharing one Redis. Override with REDIS_HOST / REDIS_PORT.
+spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+management:
+  health.redis.enabled: true

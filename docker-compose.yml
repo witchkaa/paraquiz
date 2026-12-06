@@ -1,0 +1,48 @@
+# Full cluster: nginx -> 2 stateless Spring Boot instances -> Redis  (NFR-7, NFR-9, ADR-0011)
+#   docker compose up --build          open http://localhost:8080
+#   docker compose kill server-1       failover demo: the game continues on server-2
+services:
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 10
+
+  server-1: &server
+    build: .
+    environment:
+      SPRING_PROFILES_ACTIVE: redis
+      REDIS_HOST: redis
+      INSTANCE_ID: server-1
+      ALLOWED_ORIGINS: http://localhost:8080
+      JOIN_RATE_LIMIT_PER_MINUTE: ${JOIN_RATE_LIMIT_PER_MINUTE:-20}
+      DATA_DIR: /data/quizzes
+    volumes:
+      - quizzes:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  server-2:
+    <<: *server
+    environment:
+      SPRING_PROFILES_ACTIVE: redis
+      REDIS_HOST: redis
+      INSTANCE_ID: server-2
+      ALLOWED_ORIGINS: http://localhost:8080
+      JOIN_RATE_LIMIT_PER_MINUTE: ${JOIN_RATE_LIMIT_PER_MINUTE:-20}
+      DATA_DIR: /data/quizzes
+
+  nginx:
+    image: nginx:1.29-alpine
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on: [server-1, server-2]
+
+volumes:
+  quizzes:

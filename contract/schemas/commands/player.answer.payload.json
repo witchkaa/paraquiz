@@ -1,0 +1,26 @@
+{
+  "$id": "commands/player.answer.payload.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "pin": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+    },
+    "questionIndex": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "choiceIndex": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3
+    }
+  },
+  "required": [
+    "pin",
+    "questionIndex",
+    "choiceIndex"
+  ]
+}

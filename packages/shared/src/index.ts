@@ -1,7 +1,7 @@
 export * from './protocol.ts'
 export * from './schemas.ts'
 
-/** Scoring constants (FR-13). Implementation lives in apps/server/src/domain/scoring.ts. */
+/** Scoring constants (FR-13). Implementation lives in server/src/main/java/dev/paraquiz/domain/game/Scoring.java. */
 export const SCORING = {
   maxPoints: 1000,
   minCorrectPoints: 500,

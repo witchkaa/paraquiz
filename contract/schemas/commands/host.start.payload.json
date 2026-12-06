@@ -1,0 +1,20 @@
+{
+  "$id": "commands/host.start.payload.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "pin": {
+      "type": "string",
+      "pattern": "^\\d{6}$"
+    },
+    "hostToken": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 128
+    }
+  },
+  "required": [
+    "pin",
+    "hostToken"
+  ]
+}

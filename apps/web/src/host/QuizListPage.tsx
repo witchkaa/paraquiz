@@ -2,9 +2,9 @@ import type { QuizSummary } from '@paraquiz/shared'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { fetchQuizzes } from '../lib/api.ts'
+import { send } from '../lib/connection.ts'
 import { errorMessage } from '../lib/errors.ts'
 import { setHostToken } from '../lib/session.ts'
-import { emitWithAck } from '../lib/socket.ts'
 
 type LoadState =
   | { status: 'loading' }
@@ -34,7 +34,7 @@ export function QuizListPage() {
   async function start(quizId: string) {
     setStarting(quizId)
     setError(null)
-    const res = await emitWithAck('host:create', { quizId })
+    const res = await send('host:create', { quizId })
     setStarting(null)
     if (!res.ok) {
       setError(errorMessage(res.error))

@@ -11,15 +11,18 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "concurrently -n server,web -c blue,magenta \"npm -w @paraquiz/server run dev\" \"npm -w @paraquiz/web run dev\"",
-    "build": "npm -w @paraquiz/web run build && npm -w @paraquiz/server run build",
-    "start": "npm -w @paraquiz/server run start",
+    "dev": "concurrently -n server,web -c blue,magenta \"./gradlew -p server bootRun --args=--spring.profiles.active=memory\" \"npm -w @paraquiz/web run dev\"",
+    "build": "npm -w @paraquiz/web run build && ./gradlew -p server bootJar",
+    "start": "java -jar server/build/libs/paraquiz-server.jar",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "lint": "biome check .",
     "format": "biome check --write .",
     "e2e": "playwright test",
-    "check": "npm run lint && npm run typecheck && npm test"
+    "check": "npm run lint && npm run typecheck && npm test && npm run contract:check",
+    "contract:export": "npm -w @paraquiz/shared run contract:export",
+    "contract:check": "npm run contract:export && git diff --exit-code contract/",
+    "check:server": "./gradlew -p server check"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

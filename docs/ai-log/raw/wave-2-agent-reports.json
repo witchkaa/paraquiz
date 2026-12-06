@@ -1,0 +1,184 @@
+[
+ {
+  "type": "result",
+  "key": "v2:6e1aded0af2f990a718dcdb3203e15b5811d3b9cbbf6519c1fce76c42d8e068b",
+  "agentId": "a1d5df61b828c3090",
+  "result": {
+   "branch": "feature/web-v2",
+   "commits": [
+    "47873fd feat(web): websocket connection with acks and reconnect",
+    "bfb9f80 refactor(web): migrate hooks to protocol v2",
+    "98a75a3 feat(web): csv export of question analytics",
+    "df38a4c feat(web): question analytics screen",
+    "596928b test(web): connection, analytics view and csv export"
+   ],
+   "checkOutput": "Root `npm run check` exited 0. It runs biome check (clean), typecheck for all workspaces, tests (shared 7/7, web 59/59 in 11 files) and contract:check (contract export produced no diff in contract/). `npm run build -w @paraquiz/web` passed (vite 8, 218 modules, JS 409 kB / 126 kB gzip). No references to socket.io, emitWithAck or /socket remain in apps/web/src, apps/web/test, vite.config.ts or e2e.",
+   "testCount": 59,
+   "decisions": [
+    "connection.ts is a `Connection` class with an injectable `createSocket` factory, `random` and `ackTimeoutMs`. `getConnection()` creates the singleton lazily and a top-level `send()` wraps it. Components never call the connection directly: pages use `useConnectionStatus()` (useSyncExternalStore) and the game hooks use `on()` / `onOpen()`.",
+    "Commands sent while the socket is not open are queued rather than failed. On open, the onOpen hooks run first (they send host:resume / player:rejoin), then the queue is flushed, so a resume always reaches the server before a queued command. The 5 s ack timeout runs from the moment of send(), so a queued command still resolves NETWORK if the socket stays closed.",
+    "When the socket closes, commands already written to it resolve NETWORK at once instead of waiting 5 s, because the server session died with that socket. Commands that were never written stay queued.",
+    "Backoff for attempt n is min(5000, 250*2^n) plus up to 20% jitter (`reconnectDelay`), so the jittered delay can reach 6 s. The counter resets after a successful open. The exact delays (250, 500, 1000, 2000, 4000, 5000, 5000) are tested with random = 0.",
+    "Every ack result is also checked against the per-command ack schema (COMMANDS[type].ack), not only the loose ServerMessageSchema. If it does not match, it is logged with console.warn and resolves as {ok:false, error:'INTERNAL'}.",
+    "In the analytics view, distribution bars show each group's share among the group's responders (the denominator is the sum of upper/lowerChoiceCounts). The contract does not include group sizes or choice texts in analytics, and HostView.question is null at the finished phase, so choices are labelled by answer shape plus a letter (A–D).",
+    "UI numbers use the Ukrainian decimal comma (0,40 / 3,2 с); a value that rounds to zero loses its minus sign. The CSV uses a dot decimal separator and RFC 4180 rules (comma separator, CRLF, BOM), and leaves null cells empty. Counts are written as 'A:2 B:9 C:1 D:0' and flags as Ukrainian labels joined with '; '.",
+    "CSV text cells that start with = + - @ tab or CR get a leading apostrophe to block formula injection when the file is opened in a spreadsheet. Numeric cells are not changed, so negative numbers stay intact.",
+    "The CSV has per-question rows only (no summary section), so it opens as one clean table. The file name is paraquiz-<pin>-analytics.csv and the download goes through a Blob URL in src/lib/download.ts.",
+    "Finished screen tabs use proper role=tab / tabpanel markup with data-testid tab-podium and tab-analytics. When analytics is null, a message is shown (data-testid analytics-empty). The flag legend is a <dl> under the table, and each badge also carries the explanation in its title tooltip. Toggle buttons and detail rows use data-testid analytics-toggle-<i> and analytics-detail-<i>.",
+    "Added a small ConnectionIndicator component (data-testid connection-status, role=status) to HostGamePage and PlayerGamePage. The player reveal shows 'Відповідь за 3,2 с' (data-testid response-time) using Intl.NumberFormat('uk-UA')."
+   ],
+   "problems": [
+    "I staged the socket.ts deletion with `git rm` before the first commit, so it landed in commit 47873fd ('feat(web): websocket connection...') instead of the hooks-migration commit. As a result 47873fd on its own does not typecheck; the tree compiles from bfb9f80 onward. Before this task the branch did not typecheck at all.",
+    "I committed 'csv export' before 'question analytics screen', the reverse of the order in the task, so that each commit compiles: the screen imports the CSV module.",
+    "Biome made me change two things in new code: a descending-specificity warning in the CSS (moved the .tab/.link-button :focus-visible rule after .link-button) and a 'use a template literal' notice in analyticsCsv.ts. `biome check --write` also reformatted analyticsFormat.ts and connection.test.ts.",
+    "`npm uninstall -w @paraquiz/web socket.io-client` removed it from apps/web and dropped 110 lines from package-lock.json. The lockfile still holds a stale `apps/server` entry marked extraneous (socket.io, express) from the retired Node server. I left it alone because it is outside this task.",
+    "jsdom has no URL.createObjectURL, so the CSV download test sets it on the global URL with Object.assign and stubs HTMLAnchorElement.prototype.click. The stub is not removed after the test.",
+    "Before this task, the web typecheck already failed against protocol v2. The existing PlayerScreen tests and the hostView fixture had to change: responseTimeMs was added to lastResult and analytics: null to the HostView fixture. No existing assertions were weakened, and the only socket.io-specific code (socket.ts, the /socket.io proxy) had no tests to remove.",
+    "I did not test against the real Java server, and useHostGame / usePlayerGame have no hook-level tests. Resume on reconnect is covered only indirectly, through Connection.onOpen ordering in connection.test.ts."
+   ],
+   "testsChanged": [
+    "apps/web/test/connection.test.ts (new: id matching, 5 s timeout -> NETWORK, late ack ignored, ping->pong, invalid frames dropped with warn, player:removed subscribe/unsubscribe, queue flushed after onOpen, in-flight fails on drop, backoff schedule with fake timers, jitter bounds, close())",
+    "apps/web/test/analyticsCsv.test.ts (new: quoting, BOM, CRLF, nulls, formula neutralisation, full row format, file name)",
+    "apps/web/test/HostAnalytics.test.tsx (new: formatted row stats, flag badges + tooltip + legend, small-sample warning, expandable distribution with correct choice, export button, finished tabs, Blob download with BOM bytes, analytics null)",
+    "apps/web/test/ConnectionIndicator.test.tsx (new)",
+    "apps/web/test/PlayerScreen.test.tsx (v2 AnswerResult.responseTimeMs; asserts 'Відповідь за 3,2 с' and its absence when null)",
+    "apps/web/test/fixtures.ts (analytics: null default; new questionAnalytics/gameAnalytics builders)"
+   ],
+   "contractConcerns": [
+    "The contract has no choice texts and no upper/lower group sizes in GameAnalytics/QuestionAnalytics, and HostView.question is null once the game is finished. So the distribution view can show only letters and shapes, and computes shares among each group's responders rather than the whole group. Adding `choices: string[]` and `upperGroupSize` / `lowerGroupSize` to QuestionAnalytics would give the teacher a clearer view.",
+    "ServerMessageSchema checks an ack's result only as a loose {ok:boolean}. The client therefore re-validates against the per-command COMMANDS[type].ack, which works only because the client remembers each id's command type. This is fine, but it is worth knowing that the envelope schema alone does not guarantee the ack shape.",
+    "This is not a contract change, but the SCORING comment in packages/shared/src/index.ts still points at the retired 'apps/server/src/domain/scoring.ts'."
+   ]
+  },
+  "remoteControlDeviceReport": false,
+  "toolsUsed": [
+   "Bash",
+   "Read",
+   "Write",
+   "StructuredOutput"
+  ]
+ },
+ {
+  "type": "result",
+  "key": "v2:f9b0dd01b53de3af59fdc4193781615a0bcc5269371b3349700f09a1174b1870",
+  "agentId": "a9e4c6b4a1f8ec9ce",
+  "result": {
+   "commits": [
+    "fe1418e test(server): port v1 domain specs to junit",
+    "5ef2534 test(server): add specs for latency compensation and item analysis"
+   ],
+   "testClasses": [
+    "dev.paraquiz.domain.game.ScoringTest",
+    "dev.paraquiz.domain.game.LatencyCompensationTest",
+    "dev.paraquiz.domain.game.RttWindowTest",
+    "dev.paraquiz.domain.game.GameRoomTest",
+    "dev.paraquiz.domain.game.GameRoomSnapshotTest",
+    "dev.paraquiz.domain.analytics.ItemAnalysisTest",
+    "dev.paraquiz.domain.view.ViewProjectionTest",
+    "dev.paraquiz.domain.ResultTest",
+    "dev.paraquiz.domain.quiz.QuizTest",
+    "helpers (not tests): dev.paraquiz.domain.TestQuizzes, TestGames, FakeClock"
+   ],
+   "testCount": 278,
+   "portedFromTs": 130,
+   "failureSummary": "`./gradlew -p server compileTestJava --offline` fails with 198 errors, all \"cannot find symbol\" or \"package dev.paraquiz.domain.ItemAnalysis does not exist\". Two \"cannot infer type arguments for ArrayList<>\" errors in QuizTest come from the missing Question class. server/src/main is untouched. No Java warnings. The tests have not been run, because no implementation exists. As a stand-in I compiled all tests with `javac -Xlint:all -Werror` against throwaway stubs of the specified API kept in the scratchpad, outside the repo. That compiled cleanly. I also reproduced every ItemAnalysis expected number with a small Python script.",
+   "problems": [
+    "API conflict in the specified Result type: `record Err<T>(ErrorCode error)` cannot implement `Result.error()` that returns `Optional<ErrorCode>`. javac says \"return type ErrorCode is not compatible with Optional<ErrorCode>\". I hit it while compiling my throwaway stubs. The implementer must name the Err component differently, for example `code`. My tests only use `new Result.Err<>(code)`, `Result.err(code)` and `result.error()` returning Optional, so they work either way.",
+    "My first version of ScoringTest used `assertThat(new int[]{...}).extracting(...)`, which does not exist for int[]. I only found this by compiling against stubs, and changed it to `List.of(1..6)`. Without the stub compile, the gradle run would only have shown missing-symbol errors and would have hidden this.",
+    "The first gradle run showed a `[cast] redundant cast to Object` warning that is fatal under -Werror. It came from a `(Object)` cast in a GameRoomTest helper. My javac run against the stubs had not shown it. I removed it. Test code is compiled with -Xlint:all -Werror too, so tests need to be warning-free.",
+    "`sed -i` with GNU syntax failed on macOS (BSD sed). One heredoc-then-sed command wrote the file but not the import edit. I redid the edit with a Python script.",
+    "The spec did not say where GameRoomSnapshot lives. I assumed `dev.paraquiz.domain.game`, the same package as GameRoom. GameRoomSnapshotTest uses it unqualified. If the implementer puts it elsewhere, add one import.",
+    "The view records are only described as mirroring the contract field-for-field. I assumed the component types and used them in constructor calls and accessors: `long` for serverNow/startedAt/endsAt, `Integer` for PlayerView.rank/myAnswer, `Long` for AnswerResult.responseTimeMs, `Double` for the nullable analytics numbers, and `List<Integer>` for counts. I used the contract's `role` component in the stub, but no test asserts on role because its Java type is unspecified. Tests only call HostView/PlayerView accessors and the smaller records' constructors.",
+    "Behaviour I had to decide where the task text was silent. I kept v1 kick semantics: lobby only, INVALID_STATE after start. So `analytics()` using final non-kicked players is only testable as 'a player kicked in the lobby is not a participant'. If v2 allows mid-game kicks, the tests need to be extended.",
+    "Also decided: setConnected on an unknown player returns false. A connection change that actually flips the flag bumps version(). A rejected command or a no-op tick leaves version() and snapshot() unchanged.",
+    "Check order in `answer()` changed from v1, where unknown player came before WRONG_QUESTION, to the order in the task. I added explicit order tests, for example unknown player plus a wrong question index gives WRONG_QUESTION, and ALREADY_ANSWERED beats TOO_LATE.",
+    "The v1 tick tests assumed the round closes at endsAt. They are rewritten for roundDeadline = endsAt + 250 ms + 500 ms. `tick()` at endsAt now returns false, and I added boundary tests at deadline-1 ms and at the deadline. The v1 'timeout' tests use a test helper `advanceToDeadline()`, built on `roundDeadline()`.",
+    "The task says to port 'ALL v1 cases'. I ported all 113 game-room and 17 scoring cases (130 total). Some changed shape: the v1 'JSON has no correctIndex' checks became `toString()` and record-component assertions, since domain records have no JSON. The 'default maxPlayers' case became a 1000-player room test. v1 `view.role` assertions were dropped (see the role note above).",
+    "The v1 hand-checked scoring numbers (1000/750/500, 833, 667, 1100 and so on) are kept. The new compensation tests use 760 (4800 ms effective on 10 s) and 820 (3600 ms). Both were computed by hand from the formula. They are unverified until the implementation exists.",
+    "ItemAnalysis fixtures: perfect Guttman item, miskeyed negative-D item with null point-biserial, N=1 and N=0, zero-variance all-correct and all-wrong, k=1, 4-choice strong distractor, N=10 with partial answers, and flag-boundary cases. I checked every number with a Python re-implementation of the ADR-0013 formulas. All matched the hand calculations, so no expected values were changed.",
+    "Implementer traps the fixtures expose: (1) point-biserial must return null when the rest-score variance is 0. Fixture B, Q0/Q1, has rest = (1,1,1,1), so the variance check must tolerate floating-point noise. (2) For N<2 I do not assert upper/lower counts, since the spec leaves them open. (3) Fixture E has pointBiserial exactly 0.0, which is a valid non-null value.",
+    "The server module resolves JUnit 6.1.3 and AssertJ 3.27.x from the Gradle cache (Spring Boot 4.2). The tests only use the Jupiter API (`@Nested`, `@Test`), which worked at compile time. The tests have not been run, so there are no runtime surprises to report yet.",
+    "The locale-sensitivity test (`Locale.setDefault(tr-TR)` in try/finally) changes global JVM state. It is safe only while JUnit runs sequentially. Tests are not run in parallel today. If parallel execution is enabled later, this test needs @ResourceLock or removal."
+   ]
+  },
+  "remoteControlDeviceReport": false,
+  "toolsUsed": [
+   "Bash",
+   "StructuredOutput"
+  ]
+ },
+ {
+  "type": "result",
+  "key": "v2:07167e093b8c0563ddd037b0e28ee1db7c38ae8b3165d324055e36f7939e4056",
+  "agentId": "af116911d869e1b7c",
+  "result": {
+   "branch": "feature/java-core",
+   "commits": [
+    "a11c769 feat(server): add domain result type, phases and validated quiz records",
+    "e822c1a feat(server): add latency compensation and rtt window",
+    "49a90de feat(server): add host and player view records mirroring the contract",
+    "990e0a1 feat(server): add item analysis with exact integer statistics",
+    "067f4a0 feat(server): add game room state machine with scoring and immutable snapshots",
+    "aeb6e9b test(server): fix three domain specs that contradicted auto-reveal and compensation rules",
+    "f39566c feat(server): add application ports and game and quiz use cases",
+    "5230725 feat(server): add in-memory adapters for rooms, locks, events, deadlines, tokens and join rate limit",
+    "af3cc06 feat(server): wire use cases and memory adapters in spring config",
+    "a45af82 test(server): enforce hexagonal dependency rules and no wall clock in domain with archunit"
+   ],
+   "checkOutput": "$ ./gradlew -p server clean check\n> Task :server:clean\n> Task :server:compileJava\n> Task :server:processResources\n> Task :server:classes\n> Task :server:compileTestJava\n> Task :server:processTestResources NO-SOURCE\n> Task :server:testClasses\n> Task :server:test\n> Task :server:check\n\nBUILD SUCCESSFUL in 3s\n5 actionable tasks: 5 executed\n(from build/test-results/test/*.xml) tests=332 skipped=0 failures=0 errors=0",
+   "testCount": 332,
+   "decisions": [
+    "Result.Err's record component is called `code`, not `error`. A component named `error` would generate `ErrorCode error()`, which cannot coexist with the required `Optional<ErrorCode> Result.error()` (compile error). Tests only build `Err` positionally, so they are unaffected.",
+    "HostView and PlayerView have a `role` component (\"host\"/\"player\", checked in the compact constructor) so they match the contract field for field, `role` included.",
+    "GameRoomSnapshot(pin, quiz, maxPlayers, phase, questionIndex, Optional<Instant> questionStartedAt, version, List<PlayerSnapshot>). PlayerSnapshot keeps score, streak, connected and Map<Integer, AnswerSnapshot(choiceIndex, elapsedMs)>, which is the full answer history with effective times. lastResult is not stored. It is derived from the current question's answer plus the streak, so the snapshot holds no nullable fields. Optional is used instead of null (Jackson 3 supports Optional natively; to confirm in T14).",
+    "Scoring uses exact integer nanosecond arithmetic, rounding half up as floor((2n+L)/2L). The formula has exact .5 cases, and doing it in double would make the rounding depend on binary representation.",
+    "ItemAnalysis computes variance, covariance and KR-20 from exact long sums (N*Sxy - Sx*Sy). Zero variance is therefore detected without an epsilon, and results are bit-identical for any input order. The tests compare records with equals.",
+    "GameRoom.answer also clamps the compensation to [0, LatencyCompensation.MAX], so a buggy or hostile caller cannot get more than MAX.",
+    "join() validates the nickname as 1..20 code points after strip(), otherwise INVALID_PAYLOAD. Check order is phase, validity, NICKNAME_TAKEN, then ROOM_FULL; one test expects TAKEN before FULL.",
+    "setConnected checks for auto-reveal on both connect and disconnect. v1 checked only on disconnect, but FR-11 says 'all connected players answered'. It bumps the version only if the flag actually changed.",
+    "GameService detects a change by comparing room.version() before and after the domain call; only then does it save, schedule or cancel the deadline, and publish RoomChanged. Events are published inside the room lock, so listeners see each room's changes in version order.",
+    "Host-token authorization is checked before taking the lock. For an unknown room the error is ROOM_NOT_FOUND, otherwise NOT_AUTHORIZED.",
+    "kick revokes the player's sessions and publishes PlayerRemoved(KICKED) before RoomChanged, both inside the lock.",
+    "rejoin returns NOT_AUTHORIZED for an unknown token, a token for another PIN, or a player no longer in the room. It returns ROOM_NOT_FOUND if the room is gone, and on success marks the player connected.",
+    "onDeadline: if tick() is a no-op (an early fire from clock skew), it reschedules the room's real deadline so it is not lost after due() claimed it.",
+    "DeadlineScheduler.due(now) claims entries. The in-memory version uses remove(pin, deadline), so a deadline rescheduled concurrently is never swallowed.",
+    "PIN = \"%06d\" of RandomGenerator.nextInt(1_000_000). Uniqueness is checked with exists+save under that PIN's lock, with at most 1000 attempts, then INTERNAL. The production RandomGenerator is a SecureRandom bean, so PINs are unpredictable.",
+    "The out-ports are grouped in the record application.RoomInfrastructure (store, lock, events, deadlines, tokens, joinLimiter) so the GameService constructor stays readable and a profile swaps exactly this set.",
+    "Added QuizDraft, QuizQueries (listQuizzes, getQuiz -> Result) and QuizCommands (createQuiz -> Result, INVALID_PAYLOAD when the domain rejects the quiz), implemented by QuizService.",
+    "Added InMemoryQuizRepository, wired in MemoryAdaptersConfig, so the Spring context starts before the file adapter (T13) exists. It is empty and not durable; T13 should replace it.",
+    "max players per room comes from the property paraquiz.max-players-per-room, default 1000 (NFR-4 v2 and GameRoomTest).",
+    "ArchitectureTest rule 4 is stricter than 'annotations only': no class outside adapter.. and config.. (except ParaquizApplication) may depend on org.springframework.. at all. The wall-clock condition bans System.currentTimeMillis/nanoTime, *.now() on Instant, LocalDate, LocalDateTime, OffsetDateTime and ZonedDateTime, Clock.system*, and InstantSource.system. The rules were mutation-checked with temporary canary classes (wall clock, Spring in the domain, adapter.in.ws -> adapter.out.memory), and each relevant rule failed as expected.",
+    "ParaquizApplicationTest gained a second test checking that the memory profile wires GameCommands and QuizQueries and that RoomStore is the in-memory store. contextLoads was kept unchanged."
+   ],
+   "problems": [
+    "The specified API does not compile: `record Err<T>(ErrorCode error)` combined with `Optional<ErrorCode> error()` on Result fails with 'error() in Err cannot implement error() in Result; return type ErrorCode is not compatible with Optional<ErrorCode>'. Fixed by renaming the component to `code`.",
+    "Three test-writer tests were wrong against the spec and failed on first run (see testsChanged). Two missed FR-11 auto-reveal or the final host:next; one miscalculated the compensated elapsed time.",
+    "In the first draft of InMemoryDeadlineScheduler, `.map(Map::entry)` on a Stream<Map.Entry> failed with 'incompatible parameter types in method reference': Map.entry takes (K, V), not an Entry. Replaced with an explicit lambda that copies key and value.",
+    "In GameServiceTest I tried to subclass my own `final` test helper ScriptedRandom in an anonymous class (compile error). Replaced it with an anonymous RandomGenerator.",
+    "macOS has no `timeout` command; my first attempt to wrap gradle in `timeout 300` failed with 'command not found'.",
+    "`npm run check` (required by the implementer role file) is RED, but in apps/web typecheck, not in my work. Examples: PlayerScreen.test.tsx is missing responseTimeMs, fixtures.ts has an `analytics` undefined vs null mismatch, usePlayerGame.ts compares 'NETWORK' with 'ALREADY_ANSWERED'. These are v1 web sources typechecked against the v2 contract. I touched no TS (git diff 5ef2534..HEAD -- apps packages contract is empty). This belongs to T12 (feature/web-v2).",
+    "No surprises from Spring Boot 4.2 or Jackson 3 in this wave: no JSON mapping was written yet, and Spring wiring only needed @Configuration(proxyBeanMethods=false) and @Profile. ArchUnit 1.5.1 imported Java 25 class files (records, sealed interfaces, pattern switches) without problems. JUnit and AssertJ behaved as expected."
+   ],
+   "testsChanged": [
+    "server/src/test/java/dev/paraquiz/domain/game/GameRoomTest.java FR18AnalyticsInTheRoom.countsOnlyFinalPlayersKickedLobbyPlayersAreNotParticipants: both remaining players answer Q0, so the round auto-reveals (FR-11, which other tests in the same file assert). The test still pressed `next` for 'reveal', so the 8th next() hit FINISHED and returned INVALID_STATE. I removed that one redundant nextOk() and noted the auto-reveal in a comment.",
+    "server/src/test/java/dev/paraquiz/domain/game/GameRoomTest.java NFR10LatencyCompensationInsideTheRoom.compensationDoesNotAffectNonCorrectAnswersScoring: it advances 1000 ms and answers with MAX (500 ms) compensation. Per the spec the effective elapsed is clamp(1000-500, 0, limit) = 500 ms, but the test expected responseTimeMs 0. Changed it to 500L; the point of the test (0 points for a wrong answer) is unchanged.",
+    "server/src/test/java/dev/paraquiz/domain/view/ViewProjectionTest.java NFR1Behaviour.holdsForEveryQuestionOfAWholeGame: the loop ends in REVEAL of the last question, but the test asserted FINISHED without pressing next. Added one `game.nextOk(); // reveal of the last question -> finished` after the loop.",
+    "server/src/test/java/dev/paraquiz/ParaquizApplicationTest.java: extended (not weakened) with a test that the memory profile wires the use cases; contextLoads is unchanged.",
+    "New tests: application/GameServiceTest (24 tests); adapter/out/memory/InMemoryRoomLockTest, InMemoryJoinRateLimiterTest, InMemoryDeadlineSchedulerTest, InMemoryTokenRegistryTest, InMemoryRoomEventBusTest; ArchitectureTest (7 rules)."
+   ],
+   "contractConcerns": [
+    "packages/shared LIMITS.maxPlayersPerRoom is still 200 (v1), but spec v2 NFR-4, the task and GameRoomTest use 1000. The server default is now 1000 via paraquiz.max-players-per-room. The shared constant should be bumped in a separate feat(shared) commit if the web UI uses it.",
+    "The contract has no message, ack or error for closing a room. RoomEvent.RoomClosed and RemovalReason.ROOM_CLOSED exist in the ports, but GameCommands has no closeRoom/TTL use case yet (plan §4 mentions a 30-minute Redis TTL). It needs deciding in T13/T14.",
+    "The contract's views have `role` as a const discriminator; the domain records carry it as a validated String component. The phase enum is UPPERCASE in Java and lowercase in the contract; mapping it is left to the adapter as specified.",
+    "Nickname length: zod checks .max(20) on UTF-16 length after trim; the domain counts code points after String.strip(). An emoji nickname of 11 to 20 code points can pass the domain but fail zod (stricter), so there is no security impact, only a tiny inconsistency."
+   ]
+  },
+  "remoteControlDeviceReport": false,
+  "toolsUsed": [
+   "Bash",
+   "Read",
+   "Write",
+   "StructuredOutput"
+  ]
+ }
+]
