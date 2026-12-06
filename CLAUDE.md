@@ -46,3 +46,6 @@ Real-time classroom quiz game (Kahoot-style). Read `docs/spec.md` (requirements 
 - **Contract generics: never use `Record<string, never>` as a "no extra fields" default.** `{ ok: true } & Record<string, never>`
   is uninhabitable (`ok: never`); the v1 server had to work around it. Use `{}` with a biome-ignore, and add a type-level
   test when adding generic helpers to `packages/shared`. (wave 1, found by the server implementer in the contract written by the orchestrating session)
+- **API sketches in a task must compile.** The orchestrator specified `record Err<T>(ErrorCode error)` next to
+  `Optional<ErrorCode> error()` on the same interface — impossible in Java. Both agents hit it independently.
+  When writing a Java API into a prompt, compile it as stubs first. (wave 2)
