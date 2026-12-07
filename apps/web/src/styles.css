@@ -1339,3 +1339,11 @@ textarea.input {
     gap: 2px;
   }
 }
+
+/* host key form (review R1): shown above the page content when the server asks for HOST_KEY */
+.host-key-form {
+  max-width: 28rem;
+  margin: 1rem auto;
+  display: grid;
+  gap: 0.75rem;
+}

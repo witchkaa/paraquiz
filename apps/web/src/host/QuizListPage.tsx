@@ -5,6 +5,7 @@ import { fetchQuizzes } from '../lib/api.ts'
 import { send } from '../lib/connection.ts'
 import { errorMessage } from '../lib/errors.ts'
 import { setHostToken } from '../lib/session.ts'
+import { useHostKeyPrompt } from './useHostKeyPrompt.tsx'
 
 type LoadState =
   | { status: 'loading' }
@@ -16,6 +17,7 @@ export function QuizListPage() {
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
   const [starting, setStarting] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const hostKey = useHostKeyPrompt()
 
   useEffect(() => {
     let cancelled = false
@@ -34,8 +36,12 @@ export function QuizListPage() {
   async function start(quizId: string) {
     setStarting(quizId)
     setError(null)
-    const res = await send('host:create', { quizId })
+    const res = await hostKey.withHostKey(
+      (key) => send('host:create', key ? { quizId, hostKey: key } : { quizId }),
+      (r) => !r.ok && r.error === 'NOT_AUTHORIZED',
+    )
     setStarting(null)
+    if (res === null) return // the teacher closed the host-key form
     if (!res.ok) {
       setError(errorMessage(res.error))
       return
@@ -55,6 +61,7 @@ export function QuizListPage() {
           + Створити квіз
         </Link>
       </header>
+      {hostKey.form}
       {error && (
         <p className="toast" role="alert">
           {error}
