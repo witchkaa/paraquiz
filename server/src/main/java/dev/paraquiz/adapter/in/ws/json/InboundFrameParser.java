@@ -47,6 +47,17 @@ public final class InboundFrameParser {
 
     /** Never throws for any input. */
     public InboundFrame parse(String text) {
+        try {
+            return parseUnchecked(text);
+        } catch (RuntimeException unexpected) {
+            // a validator or number-conversion corner case; the client gets INVALID_PAYLOAD, the log no stack trace (R12)
+            System.getLogger(InboundFrameParser.class.getName())
+                    .log(System.Logger.Level.DEBUG, "unparseable frame: " + unexpected);
+            return new InboundFrame.Rejected(Optional.empty(), "unreadable frame");
+        }
+    }
+
+    private InboundFrame parseUnchecked(String text) {
         JsonNode root;
         try {
             root = mapper.readTree(text);
@@ -64,9 +75,13 @@ public final class InboundFrameParser {
         List<Violation> envelope = schemas.validate(ContractSchemas.CLIENT_MESSAGE, root);
         JsonNode payload = root.path("payload");
         if (PONG.equals(type)) {
-            return envelope.isEmpty()
-                    ? new InboundFrame.Pong(payload.get("t").longValue())
-                    : new InboundFrame.Rejected(id, describe(envelope));
+            JsonNode t = payload.path("t");
+            if (!envelope.isEmpty()) {
+                return new InboundFrame.Rejected(id, describe(envelope));
+            }
+            return t.isIntegralNumber() && t.canConvertToLong()
+                    ? new InboundFrame.Pong(t.longValue())
+                    : new InboundFrame.Rejected(id, "$.payload.t: must be an integer");
         }
         // the envelope's oneOf reports a failure for every branch; the command's own schema names the real problem
         List<Violation> payloadViolations = payload.isObject()

@@ -56,6 +56,21 @@ class InboundFrameParserTest {
         }
 
         @Test
+        void aQuestionIndexBeyondTheContractIsRejectedNotThrown() {
+            // review R12: 2^40 used to pass the schema and blow up in the int mapping with an ERROR per frame
+            assertThat(parser.parse("""
+                    {"type":"player:answer","id":4,"payload":{"pin":"123456","questionIndex":1099511627776,"choiceIndex":0}}"""))
+                    .isInstanceOfSatisfying(InboundFrame.Rejected.class, r -> assertThat(r.id()).contains(4L));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1e400", "99999999999999999999999", "1.5"})
+        void aPongWithAnUnrepresentableTimeIsRejectedNotThrown(String t) {
+            assertThat(parser.parse("{\"type\":\"sys:pong\",\"payload\":{\"t\":" + t + "}}"))
+                    .isInstanceOf(InboundFrame.Rejected.class);
+        }
+
+        @Test
         void anUnknownTypeIsRejectedWithItsId() {
             assertThat(parser.parse("{\"type\":\"admin:drop\",\"id\":3,\"payload\":{}}"))
                     .isInstanceOfSatisfying(InboundFrame.Rejected.class, r -> assertThat(r.id()).contains(3L));

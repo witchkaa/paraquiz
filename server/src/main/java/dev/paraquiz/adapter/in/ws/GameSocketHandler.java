@@ -13,7 +13,6 @@ import dev.paraquiz.domain.Result;
 import dev.paraquiz.domain.Unit;
 import java.net.InetSocketAddress;
 import java.time.InstantSource;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Executor;
@@ -138,6 +137,10 @@ public final class GameSocketHandler extends TextWebSocketHandler {
             case InboundFrame.Command command -> {
                 try {
                     dispatch(connection, command);
+                } catch (UnreadablePayload unreadable) {
+                    // a client error, not ours: no stack trace, or one socket could flood the log (review R12)
+                    LOG.log(System.Logger.Level.DEBUG, "unreadable " + command.type() + " payload");
+                    ack(connection, command.id(), new Outbound.Error(ErrorCode.INVALID_PAYLOAD, "unreadable payload"));
                 } catch (RuntimeException failure) {
                     LOG.log(System.Logger.Level.ERROR, "command " + command.type() + " failed", failure);
                     ack(connection, command.id(), new Outbound.Error(ErrorCode.INTERNAL));
@@ -181,7 +184,7 @@ public final class GameSocketHandler extends TextWebSocketHandler {
             }
             case "host:next" -> {
                 var p = read(payload, Payloads.HostNext.class);
-                Phase expected = Phase.valueOf(p.expectedPhase().toUpperCase(Locale.ROOT));
+                Phase expected = Payloads.phase(p.expectedPhase()).orElseThrow(UnreadablePayload::new);
                 ackUnit(connection, id, game.next(p.pin(), p.hostToken(), expected, p.expectedQuestionIndex()));
             }
             case "host:kick" -> {
@@ -251,7 +254,17 @@ public final class GameSocketHandler extends TextWebSocketHandler {
     // ---- helpers ---------------------------------------------------------------------------------------------------
 
     private <T> T read(JsonNode payload, Class<T> type) {
-        return mapper.treeToValue(payload, type);
+        return Payloads.read(mapper, payload, type).orElseThrow(UnreadablePayload::new);
+    }
+
+    /** A payload that passed the schema but does not map to its record; answered with INVALID_PAYLOAD. */
+    private static final class UnreadablePayload extends RuntimeException {
+        @java.io.Serial
+        private static final long serialVersionUID = 1L;
+
+        UnreadablePayload() {
+            super(null, null, false, false);
+        }
     }
 
     private <T> void ifOk(Connection connection, long id, Result<T> result, Consumer<T> onOk) {
