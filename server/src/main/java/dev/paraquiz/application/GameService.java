@@ -41,6 +41,12 @@ public final class GameService implements GameCommands, RoomQueries {
     private static final int PIN_SPACE = 1_000_000;
     private static final int MAX_PIN_ATTEMPTS = 1_000;
 
+    /**
+     * Room creation shares the per-client limiter of joins under its own key (review R4): every room is a snapshot in
+     * memory or Redis, so an unlimited {@code host:create} could exhaust both.
+     */
+    static final String ROOM_CREATION_PREFIX = "create-room:";
+
     private final QuizRepository quizzes;
     private final RoomInfrastructure rooms;
     private final InstantSource clock;
@@ -86,7 +92,11 @@ public final class GameService implements GameCommands, RoomQueries {
     }
 
     @Override
-    public Result<CreatedRoom> createRoom(String quizId, Optional<String> presentedHostKey) {
+    public Result<CreatedRoom> createRoom(String quizId, Optional<String> presentedHostKey, String clientKey) {
+        // counted before the key check, so guessing the key is rate limited too (review R4)
+        if (!rooms.joinLimiter().tryAcquire(ROOM_CREATION_PREFIX + clientKey)) {
+            return Result.err(ErrorCode.RATE_LIMITED);
+        }
         if (!hostKey.admits(presentedHostKey)) {
             return Result.err(ErrorCode.NOT_AUTHORIZED);
         }

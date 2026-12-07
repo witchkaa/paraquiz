@@ -168,7 +168,7 @@ public final class GameSocketHandler extends TextWebSocketHandler {
         switch (command.type()) {
             case "host:create" -> {
                 var p = read(payload, Payloads.HostCreate.class);
-                Result<CreatedRoom> created = game.createRoom(p.quizId(), Optional.ofNullable(p.hostKey()));
+                Result<CreatedRoom> created = game.createRoom(p.quizId(), Optional.ofNullable(p.hostKey()), connection.clientKey());
                 ifOk(connection, id, created, room -> bind(
                         connection,
                         id,

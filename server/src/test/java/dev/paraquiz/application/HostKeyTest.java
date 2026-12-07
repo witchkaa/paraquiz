@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 /** ADR-0017: the optional host key. */
 class HostKeyTest {
 
+    private static final String IP = "203.0.113.7";
+
     @Nested
     class Disabled {
 
@@ -49,10 +51,27 @@ class HostKeyTest {
 
         @Test
         void guardsQuizCreation() {
-            var quizzes = new QuizService(new InMemoryQuizRepository(List.of()), new FakeClock(), () -> "id", key);
-            assertThat(quizzes.admitCreation(Optional.empty())).isEqualTo(Result.err(ErrorCode.NOT_AUTHORIZED));
-            assertThat(quizzes.admitCreation(Optional.of("wrong"))).isEqualTo(Result.err(ErrorCode.NOT_AUTHORIZED));
-            assertThat(quizzes.admitCreation(Optional.of("correct horse battery staple"))).isEqualTo(Result.ok());
+            var quizzes = new QuizService(
+                    new InMemoryQuizRepository(List.of()), new FakeClock(), () -> "id", key, client -> true);
+            assertThat(quizzes.admitCreation(Optional.empty(), IP)).isEqualTo(Result.err(ErrorCode.NOT_AUTHORIZED));
+            assertThat(quizzes.admitCreation(Optional.of("wrong"), IP)).isEqualTo(Result.err(ErrorCode.NOT_AUTHORIZED));
+            assertThat(quizzes.admitCreation(Optional.of("correct horse battery staple"), IP)).isEqualTo(Result.ok());
+        }
+    }
+
+    /** Review R4: quiz creation has a per-client budget, also when the key is wrong. */
+    @Nested
+    class QuizCreationRateLimit {
+
+        @Test
+        void countsEveryAttemptPerClient() {
+            FakeClock clock = new FakeClock();
+            var quizzes = new QuizService(new InMemoryQuizRepository(List.of()), clock, () -> "id", HostKey.of("k"),
+                    new dev.paraquiz.adapter.out.memory.InMemoryJoinRateLimiter(clock, 2, java.time.Duration.ofMinutes(1)));
+            assertThat(quizzes.admitCreation(Optional.of("guess"), IP)).isEqualTo(Result.err(ErrorCode.NOT_AUTHORIZED));
+            assertThat(quizzes.admitCreation(Optional.of("k"), IP)).isEqualTo(Result.ok());
+            assertThat(quizzes.admitCreation(Optional.of("k"), IP)).isEqualTo(Result.err(ErrorCode.RATE_LIMITED));
+            assertThat(quizzes.admitCreation(Optional.of("k"), "198.51.100.1")).isEqualTo(Result.ok());
         }
     }
 }

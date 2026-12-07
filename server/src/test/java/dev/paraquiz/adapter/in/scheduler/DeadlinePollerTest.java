@@ -50,7 +50,7 @@ class DeadlinePollerTest {
         }
 
         @Override
-        public Result<CreatedRoom> createRoom(String quizId, Optional<String> hostKey) {
+        public Result<CreatedRoom> createRoom(String quizId, Optional<String> hostKey, String clientKey) {
             return Result.err(ErrorCode.INTERNAL);
         }
 

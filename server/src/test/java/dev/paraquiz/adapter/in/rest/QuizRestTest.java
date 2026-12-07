@@ -9,6 +9,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -40,10 +41,18 @@ class QuizRestTest {
         return new Response(response.statusCode(), JSON.readTree(response.body()));
     }
 
+    /** A fresh client address per request (the test context trusts loopback as a proxy), so the creation limit of one test does not leak into another. */
+    private static final AtomicInteger CLIENTS = new AtomicInteger();
+
     private Response post(String body) throws IOException, InterruptedException {
+        return post(body, "application/json", "10.200." + (CLIENTS.incrementAndGet() / 250) + "." + (CLIENTS.get() % 250));
+    }
+
+    private Response post(String body, String contentType, String client) throws IOException, InterruptedException {
         var response = HTTP.send(
                 HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/quizzes"))
-                        .header("Content-Type", "application/json")
+                        .header("Content-Type", contentType)
+                        .header("X-Forwarded-For", client)
                         .POST(HttpRequest.BodyPublishers.ofString(body))
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
@@ -140,6 +149,33 @@ class QuizRestTest {
             Response bad = post("{\"title\":\"" + "x".repeat(QuizController.MAX_BODY_BYTES) + "\",\"questions\":[]}");
             assertThat(bad.status()).isEqualTo(413);
             assertThat(bad.body().get("error").stringValue()).isEqualTo("INVALID_PAYLOAD");
+        }
+    }
+
+    /** Review R4: abuse limits of quiz creation. */
+    @Nested
+    class Fr3CreationLimits {
+
+        @Test
+        void aNonJsonContentTypeIs415SoCrossSiteFormsCannotCreateQuizzes() throws Exception {
+            for (String type : new String[] {"text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"}) {
+                Response refused = post(VALID, type, "10.201.0.1");
+                assertThat(refused.status()).as(type).isEqualTo(415);
+                assertThat(refused.body().get("error").stringValue()).isEqualTo("INVALID_PAYLOAD");
+            }
+            assertThat(post(VALID, "application/json; charset=utf-8", "10.201.0.2").status()).isEqualTo(201);
+        }
+
+        @Test
+        void theTwentyFirstAttemptOfOneClientInAMinuteIs429() throws Exception {
+            String client = "10.202.0.1";
+            for (int i = 0; i < 20; i++) {
+                assertThat(post("{}", "application/json", client).status()).isEqualTo(400); // counted before the body
+            }
+            Response limited = post(VALID, "application/json", client);
+            assertThat(limited.status()).isEqualTo(429);
+            assertThat(limited.body()).isEqualTo(JSON.readTree("{\"error\":\"RATE_LIMITED\"}"));
+            assertThat(post(VALID, "application/json", "10.202.0.2").status()).isEqualTo(201);
         }
     }
 

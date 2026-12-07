@@ -12,8 +12,11 @@ import java.util.Optional;
  */
 public interface GameCommands {
 
-    /** FR-5: creates a room for a stored quiz; {@code NOT_AUTHORIZED} without the host key when one is set (ADR-0017). */
-    Result<CreatedRoom> createRoom(String quizId, Optional<String> hostKey);
+    /**
+     * FR-5: creates a room for a stored quiz. {@code RATE_LIMITED} when {@code clientKey} (the IP) created too many
+     * rooms (review R4); {@code NOT_AUTHORIZED} without the host key when one is set (ADR-0017).
+     */
+    Result<CreatedRoom> createRoom(String quizId, Optional<String> hostKey, String clientKey);
 
     /** FR-17: checks that {@code hostToken} still controls the room (after a reload). */
     Result<Unit> resumeHost(String pin, String hostToken);

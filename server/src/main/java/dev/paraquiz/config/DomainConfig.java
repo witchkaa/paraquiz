@@ -62,8 +62,8 @@ public class DomainConfig {
     }
 
     @Bean
-    QuizService quizService(QuizRepository quizzes, InstantSource clock, HostKey hostKey) {
-        return new QuizService(quizzes, clock, () -> UUID.randomUUID().toString(), hostKey);
+    QuizService quizService(QuizRepository quizzes, InstantSource clock, HostKey hostKey, JoinRateLimiter limiter) {
+        return new QuizService(quizzes, clock, () -> UUID.randomUUID().toString(), hostKey, limiter);
     }
 
     /** {@code paraquiz.host-key} ({@code HOST_KEY}); empty (the default) disables the check (ADR-0017). */

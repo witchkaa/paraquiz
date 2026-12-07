@@ -21,7 +21,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -70,9 +73,18 @@ public class QuizController {
      */
     @PostMapping
     public ResponseEntity<Object> create(
-            @RequestHeader(name = HOST_KEY_HEADER, required = false) String hostKey, InputStream body)
+            @RequestHeader(name = HOST_KEY_HEADER, required = false) String hostKey,
+            HttpServletRequest request,
+            InputStream body)
             throws IOException {
-        if (commands.admitCreation(Optional.ofNullable(hostKey)) instanceof Result.Err<Unit>(ErrorCode code)) {
+        if (!isJson(request.getContentType())) {
+            // a cross-site form or no-cors fetch can only send text/plain and friends (review R4, CSRF)
+            return invalid(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                    new Issue("invalid_type", List.of(), "Content-Type must be application/json"));
+        }
+        // the remote address is the client's own; behind a trusted proxy the config's filter has put it there (R10)
+        if (commands.admitCreation(Optional.ofNullable(hostKey), request.getRemoteAddr())
+                instanceof Result.Err<Unit>(ErrorCode code)) {
             return refused(code);
         }
         byte[] bytes = body.readNBytes(MAX_BODY_BYTES + 1);
@@ -141,6 +153,17 @@ public class QuizController {
             }
         }
         return questions;
+    }
+
+    static boolean isJson(String contentType) {
+        if (contentType == null) {
+            return false;
+        }
+        try {
+            return MediaType.APPLICATION_JSON.equalsTypeAndSubtype(MediaType.parseMediaType(contentType));
+        } catch (InvalidMediaTypeException malformed) {
+            return false;
+        }
     }
 
     /** A refusal that is not about the body: {@code {"error": CODE}} with the matching status. */

@@ -89,7 +89,7 @@ class GameServiceTest {
             service(new ScriptedRandom(), new InMemoryRoomLock(), new InMemoryJoinRateLimiter(clock));
 
     private CreatedRoom createRoom() {
-        return ok(service.createRoom(QUIZ_ID, Optional.empty()));
+        return ok(service.createRoom(QUIZ_ID, Optional.empty(), CLIENT));
     }
 
     private GameRoom room(String pin) {
@@ -123,15 +123,15 @@ class GameServiceTest {
         @Test
         void padsSmallNumbersToSixDigits() {
             GameService svc = service(new ScriptedRandom(42), new InMemoryRoomLock(), new InMemoryJoinRateLimiter(clock));
-            assertThat(ok(svc.createRoom(QUIZ_ID, Optional.empty())).pin()).isEqualTo("000042");
+            assertThat(ok(svc.createRoom(QUIZ_ID, Optional.empty(), CLIENT)).pin()).isEqualTo("000042");
         }
 
         @Test
         void skipsPinsThatAreAlreadyInUse() {
             GameService svc = service(
                     new ScriptedRandom(123_456, 123_456, 654_321), new InMemoryRoomLock(), new InMemoryJoinRateLimiter(clock));
-            assertThat(ok(svc.createRoom(QUIZ_ID, Optional.empty())).pin()).isEqualTo("123456");
-            assertThat(ok(svc.createRoom(QUIZ_ID, Optional.empty())).pin()).isEqualTo("654321");
+            assertThat(ok(svc.createRoom(QUIZ_ID, Optional.empty(), CLIENT)).pin()).isEqualTo("123456");
+            assertThat(ok(svc.createRoom(QUIZ_ID, Optional.empty(), CLIENT)).pin()).isEqualTo("654321");
         }
 
         @Test
@@ -142,22 +142,36 @@ class GameServiceTest {
                     new InMemoryQuizRepository(List.of(TestQuizzes.sample())), rooms, clock, new ScriptedRandom(),
                     TestGames.sequentialIds(), 1000, HostKey.of("s3cret"));
             int before = published.size();
-            assertThat(guarded.createRoom(QUIZ_ID, Optional.empty())).isEqualTo(Result.err(ErrorCode.NOT_AUTHORIZED));
-            assertThat(guarded.createRoom(QUIZ_ID, Optional.of("guess"))).isEqualTo(Result.err(ErrorCode.NOT_AUTHORIZED));
+            assertThat(guarded.createRoom(QUIZ_ID, Optional.empty(), CLIENT)).isEqualTo(Result.err(ErrorCode.NOT_AUTHORIZED));
+            assertThat(guarded.createRoom(QUIZ_ID, Optional.of("guess"), CLIENT)).isEqualTo(Result.err(ErrorCode.NOT_AUTHORIZED));
             // the key is checked before the quiz: an outsider cannot probe which quiz ids exist
-            assertThat(guarded.createRoom("nope", Optional.empty())).isEqualTo(Result.err(ErrorCode.NOT_AUTHORIZED));
+            assertThat(guarded.createRoom("nope", Optional.empty(), CLIENT)).isEqualTo(Result.err(ErrorCode.NOT_AUTHORIZED));
             assertThat(published).hasSize(before);
-            assertThat(guarded.createRoom(QUIZ_ID, Optional.of("s3cret")).isOk()).isTrue();
+            assertThat(guarded.createRoom(QUIZ_ID, Optional.of("s3cret"), CLIENT).isOk()).isTrue();
+        }
+
+        @Test
+        void roomCreationIsRateLimitedPerClientKeyWithItsOwnBudget() {
+            GameService svc = service(
+                    new ScriptedRandom(), new InMemoryRoomLock(), new InMemoryJoinRateLimiter(clock, 2, Duration.ofMinutes(1)));
+            assertThat(svc.createRoom(QUIZ_ID, Optional.empty(), CLIENT).isOk()).isTrue();
+            assertThat(svc.createRoom("nope", Optional.empty(), CLIENT)).isEqualTo(Result.err(ErrorCode.QUIZ_NOT_FOUND));
+            assertThat(svc.createRoom(QUIZ_ID, Optional.empty(), CLIENT)).isEqualTo(Result.err(ErrorCode.RATE_LIMITED));
+            assertThat(svc.createRoom(QUIZ_ID, Optional.empty(), "198.51.100.1").isOk()).isTrue();
+            // joins of the same client are counted separately
+            assertThat(svc.join("000001", "Ann", CLIENT)).isEqualTo(Result.err(ErrorCode.ROOM_NOT_FOUND));
+            clock.advance(Duration.ofMinutes(1));
+            assertThat(svc.createRoom(QUIZ_ID, Optional.empty(), CLIENT).isOk()).isTrue();
         }
 
         @Test
         void withoutAHostKeyAPresentedKeyIsIgnored() {
-            assertThat(service.createRoom(QUIZ_ID, Optional.of("whatever")).isOk()).isTrue();
+            assertThat(service.createRoom(QUIZ_ID, Optional.of("whatever"), CLIENT).isOk()).isTrue();
         }
 
         @Test
         void rejectsAnUnknownQuiz() {
-            assertThat(service.createRoom("nope", Optional.empty())).isEqualTo(Result.err(ErrorCode.QUIZ_NOT_FOUND));
+            assertThat(service.createRoom("nope", Optional.empty(), CLIENT)).isEqualTo(Result.err(ErrorCode.QUIZ_NOT_FOUND));
             assertThat(published).isEmpty();
         }
     }
@@ -432,7 +446,7 @@ class GameServiceTest {
             GameService svc = service(new ScriptedRandom(), busyLock, new InMemoryJoinRateLimiter(clock));
             String pin = created.pin();
             String host = created.hostToken();
-            assertThat(svc.createRoom(QUIZ_ID, Optional.empty())).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
+            assertThat(svc.createRoom(QUIZ_ID, Optional.empty(), CLIENT)).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
             assertThat(svc.join(pin, "Alice", CLIENT)).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
             assertThat(svc.start(pin, host)).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
             assertThat(svc.next(pin, host, Phase.QUESTION, 0)).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
@@ -457,7 +471,7 @@ class GameServiceTest {
                 }
             };
             GameService svc = service(alwaysTheSame, new InMemoryRoomLock(), new InMemoryJoinRateLimiter(clock));
-            assertThat(svc.createRoom(QUIZ_ID, Optional.empty())).isEqualTo(Result.err(ErrorCode.INTERNAL));
+            assertThat(svc.createRoom(QUIZ_ID, Optional.empty(), CLIENT)).isEqualTo(Result.err(ErrorCode.INTERNAL));
         }
     }
 }

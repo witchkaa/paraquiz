@@ -90,7 +90,7 @@ class RedisAdaptersConfigTest {
         List<RoomEvent> events = new CopyOnWriteArrayList<>();
         rooms.events().subscribe(events::add);
 
-        CreatedRoom room = ok(game.createRoom(TestQuizzes.sample().id(), Optional.empty()));
+        CreatedRoom room = ok(game.createRoom(TestQuizzes.sample().id(), Optional.empty(), "10.0.0.1"));
         ok(game.join(room.pin(), "Alice", "203.0.113.7"));
         ok(game.start(room.pin(), room.hostToken()));
 

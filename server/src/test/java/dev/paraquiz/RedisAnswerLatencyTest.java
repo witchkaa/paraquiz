@@ -82,7 +82,7 @@ class RedisAnswerLatencyTest {
     void fiveHundredAnswersInOneBigRoom() {
         Quiz quiz = TestQuizzes.of(1);
         GameService game = service(quiz, new FakeClock());
-        CreatedRoom room = ok(game.createRoom(quiz.id(), Optional.empty()));
+        CreatedRoom room = ok(game.createRoom(quiz.id(), Optional.empty(), "10.0.0.1"));
         List<String> players = new ArrayList<>();
         long joinNanos = timed(() -> {
             for (int i = 0; i < ANSWERS; i++) {
@@ -103,7 +103,7 @@ class RedisAnswerLatencyTest {
         int questions = ANSWERS / playersCount;
         Quiz quiz = TestQuizzes.of(questions);
         GameService game = service(quiz, new FakeClock());
-        CreatedRoom room = ok(game.createRoom(quiz.id(), Optional.empty()));
+        CreatedRoom room = ok(game.createRoom(quiz.id(), Optional.empty(), "10.0.0.1"));
         List<String> players = new ArrayList<>();
         for (int i = 0; i < playersCount; i++) {
             players.add(ok(game.join(room.pin(), "P" + i, "10.0.1." + i)).playerId());
