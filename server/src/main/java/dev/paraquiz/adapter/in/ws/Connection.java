@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Executor;
@@ -29,6 +31,9 @@ final class Connection {
 
     private static final System.Logger LOG = System.getLogger(Connection.class.getName());
 
+    /** How many unanswered pings are remembered; at the 2 s ping interval that is 20 s. */
+    static final int MAX_OUTSTANDING_PINGS = 10;
+
     private final WebSocketSession session;
     private final String clientKey;
     private final JsonMapper mapper;
@@ -39,7 +44,10 @@ final class Connection {
     private final TokenBucket bucket;
     private int consecutiveViolations;
 
+    /** Guards {@link #outstandingPings} as well. */
     private final RttWindow rtt;
+    /** Ping times sent and not answered yet, oldest first; at most {@link #MAX_OUTSTANDING_PINGS}. */
+    private final Deque<Long> outstandingPings = new ArrayDeque<>();
     private volatile Binding binding;
 
     // outbox thread
@@ -103,11 +111,35 @@ final class Connection {
 
     // ---- latency (NFR-10, ADR-0012) ------------------------------------------------------------------------------
 
-    /** Records a {@code sys:pong} echoing the ping time {@code t}. */
-    void onPong(long t) {
-        Duration sample = Duration.ofMillis(clock.millis() - t);
+    /**
+     * Sends {@code sys:ping} with the server time {@code t} and remembers {@code t} as outstanding, so that only a pong
+     * for a ping this server really sent can become an RTT sample (review R2).
+     */
+    void sendPing(long t) {
         synchronized (rtt) {
-            rtt.add(sample);
+            if (outstandingPings.size() == MAX_OUTSTANDING_PINGS) {
+                outstandingPings.removeFirst();
+            }
+            outstandingPings.addLast(t);
+        }
+        send(Outbound.ping(t));
+    }
+
+    /**
+     * Records a {@code sys:pong} echoing the ping time {@code t}, once, and only if {@code t} is one of the last
+     * {@value #MAX_OUTSTANDING_PINGS} pings sent and not yet answered. Anything else (a made-up {@code t}, a replay,
+     * a ping that has already left the window) is ignored: before this check a client could claim any RTT and buy the
+     * maximum latency compensation without waiting for anything (ADR-0012, "Виправлено після рев'ю").
+     *
+     * @return true if the pong became a sample
+     */
+    boolean onPong(long t) {
+        synchronized (rtt) {
+            if (!outstandingPings.remove(t)) {
+                return false;
+            }
+            rtt.add(Duration.ofMillis(clock.millis() - t));
+            return true;
         }
     }
 

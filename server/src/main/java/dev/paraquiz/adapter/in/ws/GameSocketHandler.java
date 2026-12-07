@@ -80,7 +80,7 @@ public final class GameSocketHandler extends TextWebSocketHandler {
                 session, (int) settings.sendTimeLimit().toMillis(), settings.sendBufferBytes());
         Connection connection = new Connection(concurrent, clientKey(session), settings, mapper, clock, executor);
         registry.add(connection);
-        connection.send(Outbound.ping(clock.millis()));
+        connection.sendPing(clock.millis());
     }
 
     @Override
@@ -106,7 +106,7 @@ public final class GameSocketHandler extends TextWebSocketHandler {
     public void pingAll() {
         long now = clock.millis();
         for (Connection connection : registry.all()) {
-            connection.send(Outbound.ping(now));
+            connection.sendPing(now);
         }
     }
 
