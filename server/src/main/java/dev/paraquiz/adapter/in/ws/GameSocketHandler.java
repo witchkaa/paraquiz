@@ -37,7 +37,6 @@ import tools.jackson.databind.json.JsonMapper;
 public final class GameSocketHandler extends TextWebSocketHandler {
 
     private static final System.Logger LOG = System.getLogger(GameSocketHandler.class.getName());
-    private static final String FORWARDED_FOR = "X-Forwarded-For";
 
     private final GameCommands game;
     private final RoomQueries rooms;
@@ -294,12 +293,12 @@ public final class GameSocketHandler extends TextWebSocketHandler {
         connection.send(new Outbound.Ack(id, result));
     }
 
-    /** First {@code X-Forwarded-For} entry (set by nginx), else the peer address: the key of the join rate limit. */
+    /**
+     * The key of the join and creation rate limits: the peer address of the handshake. Behind a trusted proxy the
+     * config's filter has already replaced it with the client's address; nothing here reads {@code X-Forwarded-For},
+     * which anyone can send (review R10).
+     */
     static String clientKey(WebSocketSession session) {
-        String forwarded = session.getHandshakeHeaders().getFirst(FORWARDED_FOR);
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",", 2)[0].strip();
-        }
         InetSocketAddress remote = session.getRemoteAddress();
         if (remote == null) {
             return "unknown";

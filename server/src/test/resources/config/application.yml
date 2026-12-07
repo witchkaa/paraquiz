@@ -1,3 +1,6 @@
 # Overrides for every Spring test context (Spring Boot also reads classpath:/config/application.yml).
 paraquiz:
   data-dir: build/test-data/quizzes
+  # TestSocket connects from loopback with a fake "client, 172.16.0.1" X-Forwarded-For chain: trust loopback and the
+  # fake proxy hop, so each test socket keeps its own client address for the rate limits (review R10)
+  trusted-proxies: 127.0.0.1, ::1, 172.16.0.0/12
