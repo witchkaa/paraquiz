@@ -241,7 +241,7 @@ final class Connection {
             session.sendMessage(new TextMessage(mapper.writeValueAsString(frame)));
         } catch (IOException | RuntimeException e) {
             // a slow or dead client (send time / buffer limit exceeded): the decorator closes the session
-            LOG.log(System.Logger.Level.DEBUG, "send to " + session.getId() + " failed", e);
+            LOG.log(System.Logger.Level.WARNING, "send to " + session.getId() + " failed: " + e);
         }
     }
 }

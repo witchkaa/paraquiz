@@ -46,6 +46,8 @@ final class TestSocket implements WebSocket.Listener, AutoCloseable {
     final CompletableFuture<Integer> closeCode = new CompletableFuture<>();
     private volatile boolean autoPong = true;
     private WebSocket socket;
+    /** Why the socket ended, for failure messages: CI only showed "Output closed" without a cause. */
+    private volatile String closeInfo = "open";
 
     /** Connects with a fresh fake client IP, so the join rate limit of one test does not leak into another. */
     static TestSocket connect(int port) {
@@ -93,19 +95,26 @@ final class TestSocket implements WebSocket.Listener, AutoCloseable {
 
     @Override
     public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+        closeInfo = "closed by server: " + statusCode + " " + reason;
         closeCode.complete(statusCode);
         return null;
     }
 
     @Override
     public void onError(WebSocket webSocket, Throwable error) {
+        closeInfo = "client error: " + error;
         closeCode.complete(-1);
     }
 
     // ---- sending -----------------------------------------------------------------------------------------------------
 
     synchronized void sendRaw(String text) {
-        socket.sendText(text, true).orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).join();
+        try {
+            socket.sendText(text, true).orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).join();
+        } catch (RuntimeException e) {
+            throw new AssertionError("send failed (" + closeInfo + ", " + raw.size() + " frames received, last: "
+                    + (raw.isEmpty() ? "-" : raw.getLast()) + ")", e);
+        }
     }
 
     synchronized void sendBinary(byte[] bytes) {

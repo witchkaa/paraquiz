@@ -83,6 +83,9 @@ public final class GameSocketHandler extends TextWebSocketHandler {
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+        if (status.getCode() != CloseStatus.NORMAL.getCode() && status.getCode() != CloseStatus.GOING_AWAY.getCode()) {
+            LOG.log(System.Logger.Level.WARNING, "socket " + session.getId() + " closed: " + status);
+        }
         Connection connection = registry.get(session.getId());
         if (connection == null) {
             return;
@@ -93,7 +96,7 @@ public final class GameSocketHandler extends TextWebSocketHandler {
 
     @Override
     public void handleTransportError(WebSocketSession session, Throwable exception) {
-        LOG.log(System.Logger.Level.DEBUG, "transport error on " + session.getId(), exception);
+        LOG.log(System.Logger.Level.WARNING, "transport error on " + session.getId() + ": " + exception);
     }
 
     /** {@code sys:ping} with the server time; the echo in {@code sys:pong} gives the RTT (ADR-0012). */
