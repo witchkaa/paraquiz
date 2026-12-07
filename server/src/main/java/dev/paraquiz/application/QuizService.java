@@ -6,10 +6,12 @@ import dev.paraquiz.application.port.in.QuizQueries;
 import dev.paraquiz.application.port.out.QuizRepository;
 import dev.paraquiz.domain.ErrorCode;
 import dev.paraquiz.domain.Result;
+import dev.paraquiz.domain.Unit;
 import dev.paraquiz.domain.quiz.Quiz;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 /** Quiz list and editor use cases (FR-1..FR-3). */
@@ -19,7 +21,15 @@ public final class QuizService implements QuizQueries, QuizCommands {
     private final InstantSource clock;
     private final Supplier<String> idGenerator;
 
+    private final HostKey hostKey;
+
     public QuizService(QuizRepository repository, InstantSource clock, Supplier<String> idGenerator) {
+        this(repository, clock, idGenerator, HostKey.disabled());
+    }
+
+    /** @param hostKey required by {@link #admitCreation} when enabled (ADR-0017) */
+    public QuizService(QuizRepository repository, InstantSource clock, Supplier<String> idGenerator, HostKey hostKey) {
+        this.hostKey = Objects.requireNonNull(hostKey, "hostKey");
         this.repository = Objects.requireNonNull(repository, "repository");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.idGenerator = Objects.requireNonNull(idGenerator, "idGenerator");
@@ -31,8 +41,8 @@ public final class QuizService implements QuizQueries, QuizCommands {
     }
 
     @Override
-    public Result<Quiz> getQuiz(String id) {
-        return repository.findById(id).map(Result::ok).orElseGet(() -> Result.err(ErrorCode.QUIZ_NOT_FOUND));
+    public Result<Unit> admitCreation(Optional<String> presentedHostKey) {
+        return hostKey.admits(presentedHostKey) ? Result.ok() : Result.err(ErrorCode.NOT_AUTHORIZED);
     }
 
     @Override

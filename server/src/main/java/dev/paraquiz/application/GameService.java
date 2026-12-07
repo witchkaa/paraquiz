@@ -47,6 +47,7 @@ public final class GameService implements GameCommands, RoomQueries {
     private final RandomGenerator random;
     private final Supplier<String> idGenerator;
     private final int maxPlayersPerRoom;
+    private final HostKey hostKey;
 
     /**
      * @param random source of PINs; a {@link java.security.SecureRandom} in production so PINs are unpredictable
@@ -60,6 +61,19 @@ public final class GameService implements GameCommands, RoomQueries {
             RandomGenerator random,
             Supplier<String> idGenerator,
             int maxPlayersPerRoom) {
+        this(quizzes, rooms, clock, random, idGenerator, maxPlayersPerRoom, HostKey.disabled());
+    }
+
+    /** @param hostKey required by {@link #createRoom} when enabled (ADR-0017) */
+    public GameService(
+            QuizRepository quizzes,
+            RoomInfrastructure rooms,
+            InstantSource clock,
+            RandomGenerator random,
+            Supplier<String> idGenerator,
+            int maxPlayersPerRoom,
+            HostKey hostKey) {
+        this.hostKey = Objects.requireNonNull(hostKey, "hostKey");
         this.quizzes = Objects.requireNonNull(quizzes, "quizzes");
         this.rooms = Objects.requireNonNull(rooms, "rooms");
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -72,7 +86,10 @@ public final class GameService implements GameCommands, RoomQueries {
     }
 
     @Override
-    public Result<CreatedRoom> createRoom(String quizId) {
+    public Result<CreatedRoom> createRoom(String quizId, Optional<String> presentedHostKey) {
+        if (!hostKey.admits(presentedHostKey)) {
+            return Result.err(ErrorCode.NOT_AUTHORIZED);
+        }
         Optional<Quiz> quiz = quizzes.findById(quizId);
         if (quiz.isEmpty()) {
             return Result.err(ErrorCode.QUIZ_NOT_FOUND);

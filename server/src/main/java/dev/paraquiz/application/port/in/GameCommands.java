@@ -4,6 +4,7 @@ import dev.paraquiz.domain.Phase;
 import dev.paraquiz.domain.Result;
 import dev.paraquiz.domain.Unit;
 import java.time.Duration;
+import java.util.Optional;
 
 /**
  * Game use cases. Host commands take the host token, player commands take the player id the adapter resolved from
@@ -11,8 +12,8 @@ import java.time.Duration;
  */
 public interface GameCommands {
 
-    /** FR-5: creates a room for a stored quiz. */
-    Result<CreatedRoom> createRoom(String quizId);
+    /** FR-5: creates a room for a stored quiz; {@code NOT_AUTHORIZED} without the host key when one is set (ADR-0017). */
+    Result<CreatedRoom> createRoom(String quizId, Optional<String> hostKey);
 
     /** FR-17: checks that {@code hostToken} still controls the room (after a reload). */
     Result<Unit> resumeHost(String pin, String hostToken);

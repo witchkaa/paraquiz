@@ -73,9 +73,6 @@ class QuizRestTest {
             assertThat(created.body().get("createdAt").stringValue()).matches("\\d{4}-\\d\\d-\\d\\dT.*\\.\\d{3}Z");
 
             String id = created.body().get("id").stringValue();
-            Response fetched = get("/api/quizzes/" + id);
-            assertThat(fetched.status()).isEqualTo(200);
-            assertThat(fetched.body()).isEqualTo(created.body());
 
             Response list = get("/api/quizzes");
             assertThat(list.body().isArray()).isTrue();
@@ -146,11 +143,15 @@ class QuizRestTest {
         }
     }
 
+    /** Review R1 / NFR-1: there is no way to read a stored quiz, i.e. its answer key, over HTTP. */
     @Test
-    void anUnknownQuizIs404() throws Exception {
-        Response missing = get("/api/quizzes/does-not-exist");
-        assertThat(missing.status()).isEqualTo(404);
-        assertThat(missing.body().get("error").stringValue()).isEqualTo("QUIZ_NOT_FOUND");
-        assertThat(missing.body().size()).isEqualTo(1);
+    void aStoredQuizCannotBeFetchedWithItsKey() throws Exception {
+        String id = post(VALID).body().get("id").stringValue();
+        var response = HTTP.send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/quizzes/" + id)).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(response.body()).doesNotContain("correctIndex").doesNotContain("Capital of France");
+        assertThat(get("/api/quizzes").body().toString()).doesNotContain("correctIndex");
     }
 }

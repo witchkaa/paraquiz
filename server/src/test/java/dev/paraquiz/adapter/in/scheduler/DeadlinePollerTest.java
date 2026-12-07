@@ -19,6 +19,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -49,7 +50,7 @@ class DeadlinePollerTest {
         }
 
         @Override
-        public Result<CreatedRoom> createRoom(String quizId) {
+        public Result<CreatedRoom> createRoom(String quizId, Optional<String> hostKey) {
             return Result.err(ErrorCode.INTERNAL);
         }
 

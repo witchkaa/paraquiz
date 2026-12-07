@@ -37,7 +37,8 @@ final class Payloads {
         }
     }
 
-    record HostCreate(String quizId) {}
+    /** {@code hostKey} is optional on the wire (null when absent); required only when the server has HOST_KEY. */
+    record HostCreate(String quizId, String hostKey) {}
 
     record HostAuth(String pin, String hostToken) {}
 

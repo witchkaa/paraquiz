@@ -43,6 +43,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -203,7 +204,7 @@ class MultiInstanceGameTest {
      * Q2: Alice rejoins on B with the session token A issued; everyone answers on B; the game finishes on B.
      */
     static Outcome play(Node a, Node b, FakeClock clock, Probe probe) throws Exception {
-        CreatedRoom room = ok(a.game().createRoom(QUIZ.id()));
+        CreatedRoom room = ok(a.game().createRoom(QUIZ.id(), Optional.empty()));
         String pin = room.pin();
         JoinedPlayer alice = ok(a.game().join(pin, "Alice", "198.51.100.1"));
         JoinedPlayer bob = ok(b.game().join(pin, "Bob", "198.51.100.2"));
@@ -361,7 +362,7 @@ class MultiInstanceGameTest {
 
         @Test
         void doesNotMarkThePlayerWhoRejoinedOnTheOtherInstanceOffline() {
-            CreatedRoom room = ok(instanceA.game().createRoom(QUIZ.id()));
+            CreatedRoom room = ok(instanceA.game().createRoom(QUIZ.id(), Optional.empty()));
             String pin = room.pin();
             JoinedPlayer alice = ok(instanceA.game().join(pin, "Alice", "198.51.100.1"));
             JoinedPlayer bob = ok(instanceA.game().join(pin, "Bob", "198.51.100.2"));
