@@ -86,7 +86,7 @@ public final class GameService implements GameCommands, RoomQueries {
             }
             return Result.err(ErrorCode.INTERNAL);
         } catch (RoomBusyException busy) {
-            return Result.err(ErrorCode.INTERNAL);
+            return Result.err(ErrorCode.ROOM_BUSY);
         }
     }
 
@@ -224,7 +224,8 @@ public final class GameService implements GameCommands, RoomQueries {
                 return result;
             });
         } catch (RoomBusyException busy) {
-            return Result.err(ErrorCode.INTERNAL);
+            // retryable, unlike INTERNAL: a join that queued behind a burst must not strand the player (review R5)
+            return Result.err(ErrorCode.ROOM_BUSY);
         }
     }
 

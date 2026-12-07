@@ -388,12 +388,19 @@ class GameServiceTest {
         };
 
         @Test
-        void aBusyRoomLockBecomesInternal() {
+        void aBusyRoomLockIsTheRetryableRoomBusyForEveryCommand() {
+            CreatedRoom created = createRoom(); // the host token lives in the shared registry
             GameService svc = service(new ScriptedRandom(), busyLock, new InMemoryJoinRateLimiter(clock));
-            assertThat(svc.createRoom(QUIZ_ID)).isEqualTo(Result.err(ErrorCode.INTERNAL));
-            store.save(GameRoom.create("111111", TestQuizzes.sample(), clock, () -> "id", 10).snapshot());
-            assertThat(svc.join("111111", "Alice", CLIENT)).isEqualTo(Result.err(ErrorCode.INTERNAL));
-            assertThat(svc.onDeadline("111111")).isEqualTo(Result.err(ErrorCode.INTERNAL));
+            String pin = created.pin();
+            String host = created.hostToken();
+            assertThat(svc.createRoom(QUIZ_ID)).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
+            assertThat(svc.join(pin, "Alice", CLIENT)).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
+            assertThat(svc.start(pin, host)).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
+            assertThat(svc.next(pin, host, Phase.QUESTION, 0)).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
+            assertThat(svc.kick(pin, host, "id-1")).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
+            assertThat(svc.answer(pin, "id-1", 0, 0, Duration.ZERO)).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
+            assertThat(svc.setConnected(pin, "id-1", false)).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
+            assertThat(svc.onDeadline(pin)).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
         }
 
         @Test
