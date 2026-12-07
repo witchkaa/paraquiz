@@ -176,8 +176,19 @@ class GameServiceTest {
         }
 
         @Test
-        void unknownRoomIsRoomNotFound() {
-            assertThat(service.start("999999", "token")).isEqualTo(Result.err(ErrorCode.ROOM_NOT_FOUND));
+        void anUnknownRoomLooksExactlyLikeAWrongTokenToAHostCommand() {
+            CreatedRoom live = createRoom();
+            String token = "x".repeat(32);
+            for (String pin : List.of("999999", live.pin())) {
+                assertThat(service.resumeHost(pin, token)).isEqualTo(Result.err(ErrorCode.NOT_AUTHORIZED));
+                assertThat(service.start(pin, token)).isEqualTo(Result.err(ErrorCode.NOT_AUTHORIZED));
+                assertThat(service.next(pin, token, Phase.QUESTION, 0)).isEqualTo(Result.err(ErrorCode.NOT_AUTHORIZED));
+                assertThat(service.kick(pin, token, "p")).isEqualTo(Result.err(ErrorCode.NOT_AUTHORIZED));
+            }
+        }
+
+        @Test
+        void aPlayerCommandForAnUnknownRoomIsStillRoomNotFound() {
             assertThat(service.answer("999999", "p", 0, 0, Duration.ZERO)).isEqualTo(Result.err(ErrorCode.ROOM_NOT_FOUND));
         }
     }

@@ -195,10 +195,12 @@ public final class GameService implements GameCommands, RoomQueries {
 
     // ---- recipe -------------------------------------------------------------------------------------------------------
 
+    /**
+     * One answer for "no such room" and "wrong token": distinguishing them let anyone probe which PINs are live through
+     * {@code host:resume}, outside the join rate limit (review R3). A host token exists only for a created room, so a
+     * matching token implies the room existed; if it has expired since, the command itself reports ROOM_NOT_FOUND.
+     */
     private Result<Unit> authorizeHost(String pin, String hostToken) {
-        if (!rooms.store().exists(pin)) {
-            return Result.err(ErrorCode.ROOM_NOT_FOUND);
-        }
         return rooms.tokens().isHost(pin, hostToken) ? Result.ok() : Result.err(ErrorCode.NOT_AUTHORIZED);
     }
 
