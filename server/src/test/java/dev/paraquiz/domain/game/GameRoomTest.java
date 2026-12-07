@@ -24,6 +24,7 @@ import dev.paraquiz.domain.view.PlayerView;
 import dev.paraquiz.domain.view.RevealInfo;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -211,6 +212,61 @@ class GameRoomTest {
             Game game = TestGames.builder().maxPlayers(1).players("A").build();
             ok(game.room().kick(game.id(0)));
             assertThat(game.room().join("B").isOk()).isTrue();
+        }
+    }
+
+    /** Review R11: nicknames that are invisible, reorder the leaderboard or impersonate by formatting are refused. */
+    @Nested
+    class FR6NicknameHygiene {
+
+        @Test
+        void refusesInvisibleReorderingAndSymbolOnlyNames() {
+            Map<String, String> refused = new LinkedHashMap<>();
+            refused.put("Bob\u200B", "zero-width space (Cf)");
+            refused.put("\u200B", "only a zero-width space");
+            refused.put("\u3164", "Hangul filler, a letter that renders as nothing");
+            refused.put("\u115F\u1160", "Hangul choseong and jungseong fillers");
+            refused.put("\u2800", "braille blank");
+            refused.put("abc\u202Edef", "right-to-left override (bidi control)");
+            refused.put("\u2066Bob\u2069", "bidi isolate controls");
+            refused.put("Bob\u0007", "control character (Cc)");
+            refused.put("\uE000Bob", "private use (Co)");
+            refused.put("Bob\u2028x", "line separator");
+            refused.put("!!!", "no letter or digit");
+            refused.put("\u0301\u0301", "combining marks only");
+            refused.put("\u3000\u3000", "ideographic spaces only (NFKC turns them into spaces)");
+            refused.put("123456789012345678901", "21 code points");
+            Game game = lobby();
+            refused.forEach((nickname, why) ->
+                    assertThat(game.room().join(nickname)).as(why).isEqualTo(err(ErrorCode.INVALID_PAYLOAD)));
+            assertThat(game.room().hostView().players()).isEmpty();
+        }
+
+        @Test
+        void normalisesCompatibilityFormsWithNfkcSoLookalikesCollide() {
+            Game game = lobby();
+            assertThat(nicknameOf(game, "\uFF22\uFF4F\uFF42")).isEqualTo("Bob"); // full-width "Ｂｏｂ"
+            assertThat(game.room().join("bob")).isEqualTo(err(ErrorCode.NICKNAME_TAKEN));
+            assertThat(nicknameOf(game, "\u2460x")).isEqualTo("1x"); // circled digit one
+        }
+
+        @Test
+        void acceptsOrdinaryNamesInAnyScriptWithEmojiAndDigits() {
+            Game game = lobby();
+            assertThat(nicknameOf(game, "Олена")).isEqualTo("Олена");
+            assertThat(nicknameOf(game, "김민준")).isEqualTo("김민준");
+            assertThat(nicknameOf(game, "Ann \u2764\uFE0F")).isEqualTo("Ann \u2764\uFE0F");
+            assertThat(nicknameOf(game, "7")).isEqualTo("7");
+            assertThat(nicknameOf(game, "  José  ")).isEqualTo("José");
+        }
+
+        private String nicknameOf(Game game, String nickname) {
+            String id = ok(game.room().join(nickname));
+            return game.room().hostView().players().stream()
+                    .filter(p -> p.id().equals(id))
+                    .findFirst()
+                    .orElseThrow()
+                    .nickname();
         }
     }
 
@@ -1087,9 +1143,10 @@ class GameRoomTest {
 
         @Test
         void tieBreakComparesCodePointsNotUtf16UnitsForSupplementaryCharacters() {
-            String bmp = "～"; // U+FF5E: one UTF-16 unit 0xFF5E
-            String emoji = new String(Character.toChars(0x1F600)); // surrogate pair 0xD83D 0xDE00
-            // UTF-16 order would put the emoji first (0xD83D < 0xFF5E); code point order puts U+FF5E first.
+            // "a" because a nickname needs a letter (R11); U+FA0E is a CJK letter that NFKC leaves alone
+            String bmp = "a\uFA0E"; // U+FA0E: one UTF-16 unit 0xFA0E
+            String emoji = "a" + new String(Character.toChars(0x1F600)); // surrogate pair 0xD83D 0xDE00
+            // UTF-16 order would put the emoji first (0xD83D < 0xFA0E); code point order puts U+FA0E first.
             Game game = started(emoji, bmp);
             game.nextOk();
             assertThat(game.room().hostView().leaderboard()).extracting(LeaderboardEntry::nickname).containsExactly(bmp, emoji);
