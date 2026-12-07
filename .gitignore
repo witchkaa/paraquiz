@@ -16,3 +16,4 @@ build/
 server/data/
 *.iml
 .idea/
+.claude/hooks/activity.log
