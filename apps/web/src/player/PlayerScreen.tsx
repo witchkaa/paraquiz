@@ -23,7 +23,7 @@ export function PlayerScreen({
     <div className={`player-screen player-screen--${view.phase}`}>
       {view.phase !== 'lobby' && (
         <header className="player-bar">
-          <span className="player-bar__name">{view.nickname}</span>
+          <bdi className="player-bar__name">{view.nickname}</bdi>
           {view.question && view.phase === 'question' && (
             <span className="player-bar__q">
               {view.questionIndex + 1}/{view.totalQuestions}
@@ -58,7 +58,9 @@ function PhaseBody({
             🎉
           </p>
           <h1>Ти в грі!</h1>
-          <p className="player-nick">{view.nickname}</p>
+          <p className="player-nick">
+            <bdi>{view.nickname}</bdi>
+          </p>
           <p className="muted">Чекаємо на викладача…</p>
         </section>
       )

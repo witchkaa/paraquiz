@@ -53,7 +53,7 @@ export function HostLobby({ view, joinUrl, onStart, onKick }: LobbyProps) {
               className={`player-chip${p.connected ? '' : ' player-chip--offline'}`}
               data-testid={`player-${p.nickname}`}
             >
-              <span>{p.nickname}</span>
+              <bdi>{p.nickname}</bdi>
               <button
                 type="button"
                 className="chip-kick"
@@ -228,7 +228,7 @@ function LeaderRow({ entry }: { entry: LeaderboardEntry }) {
   return (
     <li className="leader-row">
       <span className="leader-rank">{entry.rank}</span>
-      <span className="leader-name">{entry.nickname}</span>
+      <bdi className="leader-name">{entry.nickname}</bdi>
       <span className="leader-score">{entry.score}</span>
     </li>
   )
@@ -314,7 +314,7 @@ function Podium({ view }: { view: HostView }) {
           if (!entry) return <div key={idx} className="podium-slot podium-slot--empty" />
           return (
             <div key={entry.playerId} className={`podium-slot podium-slot--${PODIUM_PLACE[idx]}`}>
-              <span className="podium-name">{entry.nickname}</span>
+              <bdi className="podium-name">{entry.nickname}</bdi>
               <span className="podium-score">{entry.score}</span>
               <div className="podium-step">{entry.rank}</div>
             </div>
