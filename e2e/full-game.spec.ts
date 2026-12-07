@@ -2,8 +2,10 @@ import { type Browser, type BrowserContext, expect, type Page, test } from '@pla
 
 /**
  * Acceptance scenario from docs/spec.md §6:
- * host + 3 players in separate browser contexts, a full 2-question game,
- * one player reloads mid-game (FR-16), podium + question analytics at the end (FR-15, FR-18).
+ * host + 3 players in separate browser contexts (phones at 360 px, NFR-5), a full 2-question game,
+ * one player reloads mid-game (FR-16), the host reloads mid-question (FR-17),
+ * podium + question analytics at the end (FR-15, FR-18).
+ * Every WebSocket frame a player receives is recorded: none sent during `question` may carry the key (NFR-1).
  */
 
 const QUIZ = {
@@ -19,21 +21,42 @@ const QUIZ = {
   ],
 }
 
-async function joinAsPlayer(browser: Browser, pin: string, nickname: string) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } }) // phone-sized
+interface PlayerTab {
+  context: BrowserContext
+  page: Page
+  /** every WebSocket frame this tab received, across reloads */
+  frames: string[]
+}
+
+async function joinAsPlayer(browser: Browser, pin: string, nickname: string): Promise<PlayerTab> {
+  const context = await browser.newContext({ viewport: { width: 360, height: 740 } }) // NFR-5 phone
   const page = await context.newPage()
+  const frames: string[] = []
+  page.on('websocket', (ws) => {
+    ws.on('framereceived', ({ payload }) => {
+      frames.push(typeof payload === 'string' ? payload : payload.toString('utf8'))
+    })
+  })
   await page.goto(`/play?pin=${pin}`)
   await expect(page.getByTestId('join-pin')).toHaveValue(pin) // QR code link prefills the PIN
   await page.getByTestId('join-nickname').fill(nickname)
   await page.getByTestId('join-submit').click()
   await expect(page.getByTestId('lobby-wait')).toBeVisible()
-  return { context, page }
+  return { context, page, frames }
+}
+
+/** player:state frames whose phase is `question` (the window in which the key must stay on the server) */
+function questionFrames(frames: string[]): string[] {
+  return frames.filter((raw) => {
+    const msg = JSON.parse(raw) as { type?: string; payload?: { phase?: string } }
+    return msg.type === 'player:state' && msg.payload?.phase === 'question'
+  })
 }
 
 const scoreOf = async (page: Page) =>
   Number(((await page.getByTestId('score').textContent()) ?? '').replace(/\D/g, ''))
 
-test('full game: host and three players, reload mid-game, podium and analytics', async ({
+test('full game: host and three phones, player and host reload mid-game, no key in question frames, podium and analytics', async ({
   browser,
   page: host,
   request,
@@ -48,7 +71,7 @@ test('full game: host and three players, reload mid-game, podium and analytics',
   const pin = ((await host.getByTestId('pin').textContent()) ?? '').replace(/\D/g, '')
   expect(pin).toMatch(/^\d{6}$/)
 
-  const players: { context: BrowserContext; page: Page }[] = []
+  const players: PlayerTab[] = []
   for (const nick of ['Alice', 'Bob', 'Carol']) players.push(await joinAsPlayer(browser, pin, nick))
   const [alice, bob, carol] = players.map((p) => p.page) as [Page, Page, Page]
 
@@ -83,6 +106,13 @@ test('full game: host and three players, reload mid-game, podium and analytics',
 
   // Q2: 2 choices -> only 2 buttons on the phone
   await host.getByTestId('next').click()
+  await expect(host.getByTestId('question-text')).toHaveText(QUIZ.questions[1]?.text ?? '')
+
+  // FR-17: the host reloads the page mid-question and keeps controlling the room
+  await host.reload()
+  await expect(host.getByTestId('question-text')).toHaveText(QUIZ.questions[1]?.text ?? '')
+  await expect(host.getByTestId('answered-count')).toContainText('0/3')
+
   await expect(bob.getByTestId('answer-1')).toBeVisible()
   await expect(bob.getByTestId('answer-2')).toHaveCount(0)
   await alice.getByTestId('answer-0').click()
@@ -100,6 +130,13 @@ test('full game: host and three players, reload mid-game, podium and analytics',
   await expect(host.getByTestId('analytics-row-0')).toBeVisible()
   await expect(host.getByTestId('analytics-row-1')).toBeVisible()
   await expect(host.getByTestId('analytics-warning')).toBeVisible()
+
+  // NFR-1: no frame a phone received during a question carries the answer key
+  for (const p of players) {
+    const during = questionFrames(p.frames)
+    expect(during.length).toBeGreaterThan(0) // the check is not vacuous
+    for (const frame of during) expect(frame).not.toContain('correctIndex')
+  }
 
   for (const p of players) await p.context.close()
 })

@@ -10,6 +10,8 @@ export interface PlayerSession {
 
 const hostKey = (pin: string) => `paraquiz:host:${pin}`
 const playerKey = (pin: string) => `paraquiz:player:${pin}`
+/** The server's HOST_KEY as typed by the teacher (ADR-0017): asked once, kept for this tab only. */
+const HOST_ACCESS_KEY = 'paraquiz:host-key'
 
 function read(key: string): string | null {
   try {
@@ -45,6 +47,18 @@ export function setHostToken(pin: string, hostToken: string): void {
 
 export function clearHostToken(pin: string): void {
   remove(hostKey(pin))
+}
+
+export function getHostAccessKey(): string | null {
+  return read(HOST_ACCESS_KEY)
+}
+
+export function setHostAccessKey(key: string): void {
+  write(HOST_ACCESS_KEY, key)
+}
+
+export function clearHostAccessKey(): void {
+  remove(HOST_ACCESS_KEY)
 }
 
 export function getPlayerSession(pin: string): PlayerSession | null {

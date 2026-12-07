@@ -8,10 +8,16 @@ export async function fetchQuizzes(): Promise<QuizSummary[]> {
 
 export type CreateQuizResult = { ok: true; quiz: Quiz } | { ok: false; status: number }
 
-export async function createQuiz(input: QuizInput): Promise<CreateQuizResult> {
+/**
+ * POST /api/quizzes. `hostKey` goes into X-Host-Key; the server requires it only when it runs with HOST_KEY
+ * (401 without it). 429 = rate limited.
+ */
+export async function createQuiz(input: QuizInput, hostKey?: string): Promise<CreateQuizResult> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (hostKey) headers['X-Host-Key'] = hostKey
   const res = await fetch('/api/quizzes', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(input),
   })
   if (!res.ok) return { ok: false, status: res.status }

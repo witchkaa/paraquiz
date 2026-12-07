@@ -31,7 +31,9 @@ describe('HostAnalytics', () => {
     expect(cells(0).slice(2, 7)).toEqual(['75 %', '0,40', '0,35', '12', '3,2 с'])
     expect(cells(1).slice(2, 5)).toEqual(['—', '—', '—'])
     expect(screen.getByTestId('kr20').textContent).toBe('0,74')
-    expect(screen.getByTestId('analytics-summary').textContent).toContain('Прийнятна надійність')
+    expect(screen.getByTestId('analytics-summary').textContent).toContain(
+      'квіз узгоджено вимірює знання',
+    )
   })
 
   it('shows flag badges with Ukrainian labels and an explanation tooltip', () => {
