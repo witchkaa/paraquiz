@@ -4,6 +4,9 @@ spring:
   profiles.default: memory
 server:
   port: ${PORT:3000}
+  # A classroom connects at once; the default accept queue (100) dropped SYNs under a 1000-player burst.
+  tomcat:
+    accept-count: 1000
   shutdown: graceful
 paraquiz:
   instance-id: ${INSTANCE_ID:${random.uuid}}
