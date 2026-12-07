@@ -1,5 +1,6 @@
 package dev.paraquiz.adapter.in.ws;
 
+import static dev.paraquiz.domain.TestGames.ok;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -8,7 +9,10 @@ import static org.mockito.Mockito.when;
 
 import dev.paraquiz.adapter.in.ws.json.WireJson;
 import dev.paraquiz.domain.FakeClock;
+import dev.paraquiz.domain.TestGames;
+import dev.paraquiz.domain.TestGames.Game;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Nested;
@@ -98,6 +102,72 @@ class ConnectionTest {
         void withoutPingsNoPongCountsAtAll() {
             assertThat(connection.onPong(clock.millis() - 500)).isFalse();
             assertThat(connection.minRtt()).isEqualTo(Duration.ZERO);
+        }
+    }
+
+    /** Review R9: what a player connection does with states that do not contain it, or belong to another room. */
+    @Nested
+    class R9StatesAroundABinding {
+
+        private final Game room = TestGames.lobby("Alice", "Bob");
+        private final String alice = room.id(0);
+
+        private RoomProjection state(Game game) {
+            return new RoomProjection(game.room().snapshot(), clock);
+        }
+
+        private List<String> types() {
+            return sent.stream().map(f -> f.path("type").stringValue()).toList();
+        }
+
+        @Test
+        void aKickThatMissedTheConnectionIsAnnouncedOnceAndUnbinds() {
+            connection.bind(new Binding.Player(TestGames.PIN, alice), 1, room.room().version());
+            ok(room.room().kick(alice)); // published before this connection was bound: no PlayerRemoved reached it
+
+            connection.offerState(state(room));
+            ok(room.room().join("Carol"));
+            connection.offerState(state(room));
+
+            assertThat(types()).containsExactly("player:removed");
+            assertThat(sent.getFirst().path("payload").path("reason").stringValue()).isEqualTo("KICKED");
+            assertThat(connection.binding()).isEmpty();
+        }
+
+        @Test
+        void aStateOlderThanTheJoinIsStaleNotARemoval() {
+            Game older = TestGames.lobby("Bob"); // the room before Alice joined: same PIN, lower version
+            connection.bind(new Binding.Player(TestGames.PIN, "id-9"), 1, room.room().version() + 1);
+
+            connection.offerState(state(older));
+
+            assertThat(sent).isEmpty();
+            assertThat(connection.binding()).isPresent();
+        }
+
+        @Test
+        void aLateStateOfTheOldRoomNeitherReplacesNorPrecedesTheNewRoomsFirstState() {
+            List<Runnable> outbox = new ArrayList<>();
+            Connection queued = new Connection(session(), "203.0.113.7", WsSettings.defaults(), JSON, clock, outbox::add);
+            Game other = TestGames.builder().pin("654321").players("Zed").build();
+            queued.bind(new Binding.Host(TestGames.PIN));
+            queued.offerState(state(room)); // the first state of the new binding is pending ...
+            queued.offerState(state(other)); // ... when a late event of the room it left arrives
+
+            outbox.forEach(Runnable::run);
+
+            assertThat(sent).singleElement().satisfies(f -> {
+                assertThat(f.path("type").stringValue()).isEqualTo("host:state");
+                assertThat(f.path("payload").path("pin").stringValue()).isEqualTo(TestGames.PIN);
+            });
+        }
+
+        @Test
+        void whenPendingStatesDifferInPinTheBoundRoomWins() {
+            Game other = TestGames.builder().pin("654321").players("Zed").build();
+            connection.bind(new Binding.Host(TestGames.PIN));
+            assertThat(connection.newer(state(room), state(other)).pin()).isEqualTo(TestGames.PIN);
+            assertThat(connection.newer(state(other), state(room)).pin()).isEqualTo(TestGames.PIN);
         }
     }
 }

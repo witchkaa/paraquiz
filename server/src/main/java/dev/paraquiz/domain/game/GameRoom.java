@@ -30,6 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
@@ -200,6 +201,48 @@ public final class GameRoom {
 
     public boolean hasPlayer(String playerId) {
         return players.containsKey(playerId);
+    }
+
+    /**
+     * The connection epoch of a player: 1 after joining, +1 on every {@link #reconnect}. Empty for an unknown player.
+     *
+     * <p>Why: instances are stateless and sockets are local (ADR-0011). After a player moved to another instance, the
+     * close of the old socket on the first instance arrives in no particular order with the rejoin; the epoch tells a
+     * stale "disconnected" from a real one (review R6).
+     */
+    public OptionalLong epochOf(String playerId) {
+        Player player = players.get(playerId);
+        return player == null ? OptionalLong.empty() : OptionalLong.of(player.epoch);
+    }
+
+    /**
+     * FR-16: a player resumed on a new connection: connected, with a new epoch that the old connection does not have.
+     *
+     * @return the new epoch; empty for an unknown (kicked) player
+     */
+    public OptionalLong reconnect(String playerId) {
+        Player player = players.get(playerId);
+        if (player == null) {
+            return OptionalLong.empty();
+        }
+        player.epoch++;
+        changed();
+        setConnected(playerId, true);
+        return OptionalLong.of(player.epoch);
+    }
+
+    /**
+     * {@link #setConnected(String, boolean)} on behalf of the connection of {@code epoch}; ignored when the player has
+     * reconnected since (a newer epoch), so a late close of an old socket cannot mark an active player offline.
+     *
+     * @return true if this change ended the round
+     */
+    public boolean setConnected(String playerId, boolean connected, long epoch) {
+        Player player = players.get(playerId);
+        if (player == null || epoch < player.epoch) {
+            return false;
+        }
+        return setConnected(playerId, connected);
     }
 
     /**
@@ -539,12 +582,14 @@ public final class GameRoom {
         private int score;
         private int streak;
         private boolean connected;
+        private long epoch;
 
         Player(String id, String nickname) {
             this.id = id;
             this.nickname = nickname;
             this.answers = new HashMap<>();
             this.connected = true;
+            this.epoch = 1;
         }
 
         static Player from(PlayerSnapshot snapshot) {
@@ -553,11 +598,12 @@ public final class GameRoom {
             player.score = snapshot.score();
             player.streak = snapshot.streak();
             player.connected = snapshot.connected();
+            player.epoch = snapshot.epoch();
             return player;
         }
 
         PlayerSnapshot toSnapshot() {
-            return new PlayerSnapshot(id, nickname, score, streak, connected, answers);
+            return new PlayerSnapshot(id, nickname, score, streak, connected, epoch, answers);
         }
 
         PlayerSummary toSummary() {

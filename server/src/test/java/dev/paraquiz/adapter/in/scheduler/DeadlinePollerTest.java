@@ -6,6 +6,7 @@ import dev.paraquiz.adapter.out.memory.InMemoryDeadlineScheduler;
 import dev.paraquiz.application.port.in.CreatedRoom;
 import dev.paraquiz.application.port.in.GameCommands;
 import dev.paraquiz.application.port.in.JoinedPlayer;
+import dev.paraquiz.application.port.in.RejoinedPlayer;
 import dev.paraquiz.domain.ErrorCode;
 import dev.paraquiz.domain.FakeClock;
 import dev.paraquiz.domain.Phase;
@@ -78,7 +79,7 @@ class DeadlinePollerTest {
         }
 
         @Override
-        public Result<String> rejoin(String pin, String sessionToken) {
+        public Result<RejoinedPlayer> rejoin(String pin, String sessionToken) {
             return Result.err(ErrorCode.INTERNAL);
         }
 
@@ -89,7 +90,7 @@ class DeadlinePollerTest {
         }
 
         @Override
-        public Result<Unit> setConnected(String pin, String playerId, boolean connected) {
+        public Result<Unit> setConnected(String pin, String playerId, boolean connected, long epoch) {
             return Result.err(ErrorCode.INTERNAL);
         }
     };

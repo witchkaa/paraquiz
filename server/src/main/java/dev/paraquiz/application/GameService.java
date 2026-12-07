@@ -3,6 +3,7 @@ package dev.paraquiz.application;
 import dev.paraquiz.application.port.in.CreatedRoom;
 import dev.paraquiz.application.port.in.GameCommands;
 import dev.paraquiz.application.port.in.JoinedPlayer;
+import dev.paraquiz.application.port.in.RejoinedPlayer;
 import dev.paraquiz.application.port.in.RoomQueries;
 import dev.paraquiz.application.port.out.PlayerSession;
 import dev.paraquiz.application.port.out.QuizRepository;
@@ -20,6 +21,7 @@ import java.time.Duration;
 import java.time.InstantSource;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
@@ -136,25 +138,27 @@ public final class GameService implements GameCommands, RoomQueries {
             return Result.err(ErrorCode.RATE_LIMITED);
         }
         return mutate(pin, room -> switch (room.join(nickname)) {
-            case Result.Ok<String>(String playerId) ->
-                    Result.ok(new JoinedPlayer(playerId, rooms.tokens().issueSession(pin, playerId)));
+            case Result.Ok<String>(String playerId) -> Result.ok(new JoinedPlayer(
+                    playerId,
+                    rooms.tokens().issueSession(pin, playerId),
+                    room.epochOf(playerId).orElseThrow(),
+                    room.version()));
             case Result.Err<String>(ErrorCode code) -> Result.err(code);
         });
     }
 
     @Override
-    public Result<String> rejoin(String pin, String sessionToken) {
+    public Result<RejoinedPlayer> rejoin(String pin, String sessionToken) {
         Optional<PlayerSession> session = rooms.tokens().resolveSession(sessionToken);
         if (session.isEmpty() || !session.get().pin().equals(pin)) {
             return Result.err(ErrorCode.NOT_AUTHORIZED);
         }
         String playerId = session.get().playerId();
         return mutate(pin, room -> {
-            if (!room.hasPlayer(playerId)) {
-                return Result.err(ErrorCode.NOT_AUTHORIZED);
-            }
-            room.setConnected(playerId, true);
-            return Result.ok(playerId);
+            OptionalLong epoch = room.reconnect(playerId);
+            return epoch.isPresent()
+                    ? Result.ok(new RejoinedPlayer(playerId, epoch.getAsLong(), room.version()))
+                    : Result.err(ErrorCode.NOT_AUTHORIZED);
         });
     }
 
@@ -165,12 +169,12 @@ public final class GameService implements GameCommands, RoomQueries {
     }
 
     @Override
-    public Result<Unit> setConnected(String pin, String playerId, boolean connected) {
+    public Result<Unit> setConnected(String pin, String playerId, boolean connected, long epoch) {
         return mutate(pin, room -> {
             if (!room.hasPlayer(playerId)) {
                 return Result.err(ErrorCode.INVALID_PAYLOAD);
             }
-            room.setConnected(playerId, connected);
+            room.setConnected(playerId, connected, epoch);
             return Result.ok();
         });
     }

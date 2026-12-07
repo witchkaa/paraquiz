@@ -4,6 +4,7 @@ import dev.paraquiz.application.port.out.RemovalReason;
 import dev.paraquiz.application.port.out.RoomEvent;
 import java.time.InstantSource;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -50,12 +51,14 @@ final class RoomFanout implements Consumer<RoomEvent> {
         }
     }
 
-    /** Unbinds first, synchronously, so the RoomChanged that follows a kick no longer reaches this connection. */
+    /**
+     * Unbinds first, synchronously, so the RoomChanged that follows a kick no longer reaches this connection. The
+     * compare-and-set makes the announcement happen once even if the connection noticed the removal itself (R9).
+     */
     private void detach(Connection connection, String pin, RemovalReason reason) {
-        boolean wasPlayer = connection.binding().filter(Binding.Player.class::isInstance).isPresent();
+        Optional<Binding> bound = connection.binding().filter(b -> b.pin().equals(pin));
         registry.leaveRoom(pin, connection);
-        connection.unbind();
-        if (wasPlayer) {
+        if (bound.isPresent() && connection.unbindIf(bound.get()) && bound.get() instanceof Binding.Player) {
             connection.send(Outbound.removed(reason));
         }
     }

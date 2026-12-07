@@ -12,6 +12,7 @@ import dev.paraquiz.adapter.out.memory.InMemoryRoomStore;
 import dev.paraquiz.adapter.out.memory.InMemoryTokenRegistry;
 import dev.paraquiz.application.port.in.CreatedRoom;
 import dev.paraquiz.application.port.in.JoinedPlayer;
+import dev.paraquiz.application.port.in.RejoinedPlayer;
 import dev.paraquiz.application.port.out.JoinRateLimiter;
 import dev.paraquiz.application.port.out.RemovalReason;
 import dev.paraquiz.application.port.out.RoomBusyException;
@@ -202,6 +203,8 @@ class GameServiceTest {
             int before = published.size();
             JoinedPlayer joined = ok(service.join(created.pin(), "Alice", CLIENT));
             assertThat(joined.sessionToken()).isNotBlank();
+            assertThat(joined.epoch()).isEqualTo(1);
+            assertThat(joined.version()).isEqualTo(store.load(created.pin()).orElseThrow().version());
             assertThat(room(created.pin()).hasPlayer(joined.playerId())).isTrue();
             assertThat(eventsAfter(before)).singleElement().isInstanceOf(RoomChanged.class);
         }
@@ -229,10 +232,13 @@ class GameServiceTest {
         void rejoinWithTheSessionTokenReconnectsThePlayer() {
             CreatedRoom created = createRoom();
             JoinedPlayer joined = ok(service.join(created.pin(), "Alice", CLIENT));
-            ok(service.setConnected(created.pin(), joined.playerId(), false));
+            ok(service.setConnected(created.pin(), joined.playerId(), false, joined.epoch()));
             assertThat(room(created.pin()).hostView().players().getFirst().connected()).isFalse();
 
-            assertThat(service.rejoin(created.pin(), joined.sessionToken())).isEqualTo(Result.ok(joined.playerId()));
+            RejoinedPlayer rejoined = ok(service.rejoin(created.pin(), joined.sessionToken()));
+            assertThat(rejoined.playerId()).isEqualTo(joined.playerId());
+            assertThat(rejoined.epoch()).isGreaterThan(joined.epoch());
+            assertThat(rejoined.version()).isEqualTo(store.load(created.pin()).orElseThrow().version());
             assertThat(room(created.pin()).hostView().players().getFirst().connected()).isTrue();
         }
 
@@ -248,7 +254,7 @@ class GameServiceTest {
         @Test
         void setConnectedForAnUnknownPlayerIsInvalidPayload() {
             CreatedRoom created = createRoom();
-            assertThat(service.setConnected(created.pin(), "ghost", false)).isEqualTo(Result.err(ErrorCode.INVALID_PAYLOAD));
+            assertThat(service.setConnected(created.pin(), "ghost", false, 1)).isEqualTo(Result.err(ErrorCode.INVALID_PAYLOAD));
         }
     }
 
@@ -410,7 +416,7 @@ class GameServiceTest {
             assertThat(svc.next(pin, host, Phase.QUESTION, 0)).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
             assertThat(svc.kick(pin, host, "id-1")).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
             assertThat(svc.answer(pin, "id-1", 0, 0, Duration.ZERO)).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
-            assertThat(svc.setConnected(pin, "id-1", false)).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
+            assertThat(svc.setConnected(pin, "id-1", false, 1)).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
             assertThat(svc.onDeadline(pin)).isEqualTo(Result.err(ErrorCode.ROOM_BUSY));
         }
 

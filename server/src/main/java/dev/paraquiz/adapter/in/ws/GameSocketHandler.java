@@ -78,6 +78,7 @@ public final class GameSocketHandler extends TextWebSocketHandler {
         WebSocketSession concurrent = new ConcurrentWebSocketSessionDecorator(
                 session, (int) settings.sendTimeLimit().toMillis(), settings.sendBufferBytes());
         Connection connection = new Connection(concurrent, clientKey(session), settings, mapper, clock, executor);
+        connection.onRemoved(registry::leaveCurrentRoom);
         registry.add(connection);
         connection.sendPing(clock.millis());
     }
@@ -92,7 +93,7 @@ public final class GameSocketHandler extends TextWebSocketHandler {
             return;
         }
         registry.remove(connection);
-        connection.binding().ifPresent(binding -> markDisconnected(binding, connection));
+        connection.binding().ifPresent(binding -> markDisconnected(binding, connection.epoch(), connection));
     }
 
     @Override
@@ -169,14 +170,17 @@ public final class GameSocketHandler extends TextWebSocketHandler {
             case "host:create" -> {
                 var p = read(payload, Payloads.HostCreate.class);
                 Result<CreatedRoom> created = game.createRoom(p.quizId());
-                ifOk(connection, id, created, room -> {
-                    bind(connection, id, new Binding.Host(room.pin()), new Outbound.PinOk(room.pin(), room.hostToken()));
-                });
+                ifOk(connection, id, created, room -> bind(
+                        connection,
+                        id,
+                        c -> c.bind(new Binding.Host(room.pin())),
+                        room.pin(),
+                        new Outbound.PinOk(room.pin(), room.hostToken())));
             }
             case "host:resume" -> {
                 var p = read(payload, Payloads.HostAuth.class);
-                ifOk(connection, id, game.resumeHost(p.pin(), p.hostToken()), ok ->
-                        bind(connection, id, new Binding.Host(p.pin()), Outbound.Ok.INSTANCE));
+                ifOk(connection, id, game.resumeHost(p.pin(), p.hostToken()), ok -> bind(
+                        connection, id, c -> c.bind(new Binding.Host(p.pin())), p.pin(), Outbound.Ok.INSTANCE));
             }
             case "host:start" -> {
                 var p = read(payload, Payloads.HostAuth.class);
@@ -197,13 +201,18 @@ public final class GameSocketHandler extends TextWebSocketHandler {
                 ifOk(connection, id, joined, player -> bind(
                         connection,
                         id,
-                        new Binding.Player(p.pin(), player.playerId()),
+                        c -> c.bind(new Binding.Player(p.pin(), player.playerId()), player.epoch(), player.version()),
+                        p.pin(),
                         new Outbound.JoinOk(player.playerId(), player.sessionToken())));
             }
             case "player:rejoin" -> {
                 var p = read(payload, Payloads.PlayerRejoin.class);
-                ifOk(connection, id, game.rejoin(p.pin(), p.sessionToken()), playerId -> bind(
-                        connection, id, new Binding.Player(p.pin(), playerId), new Outbound.RejoinOk(playerId)));
+                ifOk(connection, id, game.rejoin(p.pin(), p.sessionToken()), player -> bind(
+                        connection,
+                        id,
+                        c -> c.bind(new Binding.Player(p.pin(), player.playerId()), player.epoch(), player.version()),
+                        p.pin(),
+                        new Outbound.RejoinOk(player.playerId())));
             }
             case "player:answer" -> {
                 var p = read(payload, Payloads.PlayerAnswer.class);
@@ -232,20 +241,23 @@ public final class GameSocketHandler extends TextWebSocketHandler {
      * Order matters: bind (resets what was sent), ack, THEN subscribe to the room and push the current state, so the
      * client always sees the ack before the first state of its new role.
      */
-    private void bind(Connection connection, long id, Binding binding, Object okResult) {
+    private void bind(Connection connection, long id, Consumer<Connection> binder, String pin, Object okResult) {
         Optional<Binding> previous = connection.binding();
-        previous.ifPresent(old -> registry.leaveRoom(old.pin(), connection));
-        connection.bind(binding);
+        long previousEpoch = connection.epoch();
+        registry.leaveCurrentRoom(connection);
+        binder.accept(connection);
+        Optional<Binding> binding = connection.binding();
         ack(connection, id, okResult);
-        registry.joinRoom(binding.pin(), connection);
-        previous.filter(old -> !old.equals(binding)).ifPresent(old -> markDisconnected(old, connection));
-        executor.execute(() -> rooms.findRoom(binding.pin())
+        registry.joinRoom(pin, connection);
+        previous.filter(old -> !binding.equals(Optional.of(old)))
+                .ifPresent(old -> markDisconnected(old, previousEpoch, connection));
+        executor.execute(() -> rooms.findRoom(pin)
                 .ifPresent(snapshot -> connection.offerState(new RoomProjection(snapshot, clock))));
     }
 
-    private void markDisconnected(Binding binding, Connection connection) {
+    private void markDisconnected(Binding binding, long epoch, Connection connection) {
         if (binding instanceof Binding.Player player && !registry.hasOtherConnection(player, connection)) {
-            Result<Unit> result = game.setConnected(player.pin(), player.playerId(), false);
+            Result<Unit> result = game.setConnected(player.pin(), player.playerId(), false, epoch);
             result.error().ifPresent(code ->
                     LOG.log(System.Logger.Level.DEBUG, "setConnected(false) for " + player + ": " + code));
         }

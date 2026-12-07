@@ -54,10 +54,17 @@ public record GameRoomSnapshot(
      *
      * @param score accumulated points of all closed rounds
      * @param streak consecutive correct answers up to the last closed round
+     * @param epoch connection epoch, incremented on every rejoin (see {@code GameRoom.epochOf})
      * @param answers accepted answers by question index (the history ItemAnalysis needs)
      */
     public record PlayerSnapshot(
-            String id, String nickname, int score, int streak, boolean connected, Map<Integer, AnswerSnapshot> answers) {
+            String id,
+            String nickname,
+            int score,
+            int streak,
+            boolean connected,
+            long epoch,
+            Map<Integer, AnswerSnapshot> answers) {
 
         public PlayerSnapshot {
             Objects.requireNonNull(id, "id");

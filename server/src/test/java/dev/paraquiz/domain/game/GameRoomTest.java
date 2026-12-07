@@ -1658,4 +1658,49 @@ class GameRoomTest {
         assertThat(Phase.values())
                 .containsExactly(Phase.LOBBY, Phase.QUESTION, Phase.REVEAL, Phase.LEADERBOARD, Phase.FINISHED);
     }
+
+    /** Review R6: the connection epoch orders a rejoin and the late close of the old socket. */
+    @Nested
+    class FR16ConnectionEpoch {
+
+        @Test
+        void aJoinedPlayerStartsAtEpochOneAndEveryReconnectIncrementsIt() {
+            Game game = lobby("Alice");
+            assertThat(game.room().epochOf(game.id(0))).hasValue(1);
+            assertThat(game.room().reconnect(game.id(0))).hasValue(2);
+            assertThat(game.room().reconnect(game.id(0))).hasValue(3);
+            assertThat(game.room().epochOf("ghost")).isEmpty();
+            assertThat(game.room().reconnect("ghost")).isEmpty();
+        }
+
+        @Test
+        void aDisconnectFromAnOlderEpochIsIgnored() {
+            Game game = started();
+            long old = game.room().epochOf(game.id(1)).orElseThrow();
+            game.room().reconnect(game.id(1));
+            long version = game.room().version();
+
+            assertThat(game.room().setConnected(game.id(1), false, old)).isFalse();
+
+            assertThat(game.room().hostView().players().get(1).connected()).isTrue();
+            assertThat(game.room().version()).isEqualTo(version);
+        }
+
+        @Test
+        void aDisconnectFromTheCurrentEpochCounts() {
+            Game game = started();
+            game.answerOk(0, 0, Q0_CORRECT);
+            long current = game.room().reconnect(game.id(1)).orElseThrow();
+            assertThat(game.room().setConnected(game.id(1), false, current)).isTrue(); // closes the round (FR-11)
+            assertThat(game.room().phase()).isEqualTo(Phase.REVEAL);
+        }
+
+        @Test
+        void theEpochSurvivesASnapshot() {
+            Game game = lobby("Alice");
+            game.room().reconnect(game.id(0));
+            GameRoom restored = GameRoom.restore(game.room().snapshot(), game.clock(), TestGames.sequentialIds());
+            assertThat(restored.epochOf(game.id(0))).hasValue(2);
+        }
+    }
 }
