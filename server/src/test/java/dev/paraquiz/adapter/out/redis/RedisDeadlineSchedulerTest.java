@@ -6,7 +6,7 @@ import com.redis.testcontainers.RedisContainer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -130,12 +130,13 @@ class RedisDeadlineSchedulerTest {
             }
             List<String> claimedByA = new ArrayList<>();
             List<String> claimedByB = new ArrayList<>();
-            CountDownLatch go = new CountDownLatch(1);
+            // Lockstep: both pollers ask for the same "now" at every step. Free-running pollers were flaky on the slow
+            // GitHub runner: one finished all 550 steps before the other started, so "both competed" failed.
+            CyclicBarrier step = new CyclicBarrier(2);
 
             try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-                Future<?> a = pool.submit(() -> poll(schedulerA, go, pins, claimedByA));
-                Future<?> b = pool.submit(() -> poll(schedulerB, go, pins, claimedByB));
-                go.countDown();
+                Future<?> a = pool.submit(() -> poll(schedulerA, step, pins, claimedByA));
+                Future<?> b = pool.submit(() -> poll(schedulerB, step, pins, claimedByB));
                 a.get(30, TimeUnit.SECONDS);
                 b.get(30, TimeUnit.SECONDS);
             }
@@ -147,11 +148,11 @@ class RedisDeadlineSchedulerTest {
             assertThat(claimedByB).as("both pollers actually competed").isNotEmpty();
         }
 
-        /** Advances "now" 1 ms per poll so deadlines become due gradually and both pollers race for each one. */
-        private static Void poll(RedisDeadlineScheduler scheduler, CountDownLatch go, int pins, List<String> sink)
-                throws InterruptedException {
-            go.await();
+        /** Advances "now" 1 ms per step, in lockstep with the other poller, so both race for every due deadline. */
+        private static Void poll(RedisDeadlineScheduler scheduler, CyclicBarrier step, int pins, List<String> sink)
+                throws Exception {
             for (int now = 0; now < pins + 50; now++) {
+                step.await(10, TimeUnit.SECONDS);
                 sink.addAll(scheduler.due(T0.plusMillis(now)));
             }
             return null;
