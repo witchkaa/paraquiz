@@ -8,10 +8,12 @@ import dev.paraquiz.application.port.in.JoinedPlayer;
 import dev.paraquiz.application.port.in.RoomQueries;
 import dev.paraquiz.application.port.out.RoomEventBus;
 import dev.paraquiz.domain.ErrorCode;
+import dev.paraquiz.domain.Phase;
 import dev.paraquiz.domain.Result;
 import dev.paraquiz.domain.Unit;
 import java.net.InetSocketAddress;
 import java.time.InstantSource;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Executor;
@@ -178,8 +180,9 @@ public final class GameSocketHandler extends TextWebSocketHandler {
                 ackUnit(connection, id, game.start(p.pin(), p.hostToken()));
             }
             case "host:next" -> {
-                var p = read(payload, Payloads.HostAuth.class);
-                ackUnit(connection, id, game.next(p.pin(), p.hostToken()));
+                var p = read(payload, Payloads.HostNext.class);
+                Phase expected = Phase.valueOf(p.expectedPhase().toUpperCase(Locale.ROOT));
+                ackUnit(connection, id, game.next(p.pin(), p.hostToken(), expected, p.expectedQuestionIndex()));
             }
             case "host:kick" -> {
                 var p = read(payload, Payloads.HostKick.class);

@@ -731,7 +731,7 @@ class GameRoomTest {
         @Test
         void rejectsNextInTheLobbyWithInvalidState() {
             Game game = lobby("Alice");
-            assertThat(game.room().next()).isEqualTo(err(ErrorCode.INVALID_STATE));
+            assertThat(game.next()).isEqualTo(err(ErrorCode.INVALID_STATE));
         }
 
         @Test
@@ -793,11 +793,49 @@ class GameRoomTest {
         }
 
         @Test
+        void aNextThatRacedTheAutoRevealIsRejectedAndTheRevealScreenStays() {
+            Game game = started();
+            // the host clicks "end round" while looking at question 0 ...
+            game.answerOk(0, 0, Q0_CORRECT);
+            game.answerOk(1, 0, 0); // ... but the last answer closed the round first (FR-11)
+            assertThat(game.room().phase()).isEqualTo(Phase.REVEAL);
+            long version = game.room().version();
+
+            assertThat(game.room().next(Phase.QUESTION, 0)).isEqualTo(err(ErrorCode.INVALID_STATE));
+
+            assertThat(game.room().phase()).isEqualTo(Phase.REVEAL);
+            assertThat(game.room().version()).isEqualTo(version);
+            assertThat(game.room().hostView().reveal()).isNotNull();
+        }
+
+        @Test
+        void aNextForAnotherQuestionIsRejected() {
+            Game game = started();
+            game.nextOk(); // reveal
+            game.nextQuestion(); // leaderboard, question 1 is running
+            assertThat(game.room().next(Phase.QUESTION, 0)).isEqualTo(err(ErrorCode.INVALID_STATE));
+            assertThat(game.room().next(Phase.LEADERBOARD, 0)).isEqualTo(err(ErrorCode.INVALID_STATE));
+            assertThat(game.room().phase()).isEqualTo(Phase.QUESTION);
+            assertThat(game.room().questionIndex()).isEqualTo(1);
+            ok(game.room().next(Phase.QUESTION, 1));
+            assertThat(game.room().phase()).isEqualTo(Phase.REVEAL);
+        }
+
+        @Test
+        void aNextAfterTheDeadlineClosedTheRoundIsRejected() {
+            Game game = started();
+            game.advanceToDeadline();
+            assertThat(game.room().tick()).isTrue();
+            assertThat(game.room().next(Phase.QUESTION, 0)).isEqualTo(err(ErrorCode.INVALID_STATE));
+            assertThat(game.room().phase()).isEqualTo(Phase.REVEAL);
+        }
+
+        @Test
         void rejectsNextInFinishedWithInvalidState() {
             Game game = started(TestQuizzes.of(1), "Alice", "Bob");
             game.nextOk();
             game.nextOk();
-            assertThat(game.room().next()).isEqualTo(err(ErrorCode.INVALID_STATE));
+            assertThat(game.next()).isEqualTo(err(ErrorCode.INVALID_STATE));
             assertThat(game.room().phase()).isEqualTo(Phase.FINISHED);
         }
     }
@@ -1460,7 +1498,7 @@ class GameRoomTest {
             ok(game.room().answer(game.room().hostView().players().get(0).id(), 0, 0, Duration.ZERO));
             long v5 = game.room().version();
             assertThat(v5).isGreaterThan(v4);
-            ok(game.room().next());
+            ok(game.next());
             assertThat(game.room().version()).isGreaterThan(v5);
         }
 

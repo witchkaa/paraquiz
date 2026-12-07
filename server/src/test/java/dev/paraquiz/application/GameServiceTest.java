@@ -25,6 +25,7 @@ import dev.paraquiz.domain.Phase;
 import dev.paraquiz.domain.Result;
 import dev.paraquiz.domain.TestGames;
 import dev.paraquiz.domain.TestQuizzes;
+import dev.paraquiz.domain.Unit;
 import dev.paraquiz.domain.game.GameRoom;
 import dev.paraquiz.domain.game.GameRoomSnapshot;
 import dev.paraquiz.domain.game.LatencyCompensation;
@@ -92,6 +93,12 @@ class GameServiceTest {
     private GameRoom room(String pin) {
         GameRoomSnapshot snapshot = store.load(pin).orElseThrow();
         return GameRoom.restore(snapshot, clock, () -> "unused");
+    }
+
+    /** host:next from the screen the host sees now. */
+    private Result<Unit> next(String pin, String hostToken) {
+        GameRoomSnapshot current = store.load(pin).orElseThrow();
+        return service.next(pin, hostToken, current.phase(), current.questionIndex());
     }
 
     private List<RoomEvent> eventsAfter(int index) {
@@ -319,10 +326,10 @@ class GameServiceTest {
         @Test
         void theNextQuestionSchedulesItsOwnDeadline() {
             CreatedRoom created = startedRoom("Alice");
-            ok(service.next(created.pin(), created.hostToken())); // reveal
-            ok(service.next(created.pin(), created.hostToken())); // leaderboard
+            ok(next(created.pin(), created.hostToken())); // reveal
+            ok(next(created.pin(), created.hostToken())); // leaderboard
             clock.advance(Duration.ofSeconds(5));
-            ok(service.next(created.pin(), created.hostToken())); // question 1, 20 s
+            ok(next(created.pin(), created.hostToken())); // question 1, 20 s
             Instant expected = clock.instant().plusSeconds(20)
                     .plus(LatencyCompensation.LATE_GRACE).plus(LatencyCompensation.MAX);
             assertThat(deadlines.due(expected.minusMillis(1))).isEmpty();
@@ -344,14 +351,14 @@ class GameServiceTest {
             clock.advance(Duration.ofSeconds(5));
             ok(service.answer(pin, alice, 0, 1, Duration.ZERO)); // 750
             ok(service.answer(pin, bob, 0, 0, Duration.ZERO)); // wrong -> auto reveal
-            ok(service.next(pin, host));
-            ok(service.next(pin, host)); // Q1
+            ok(next(pin, host));
+            ok(next(pin, host)); // Q1
             ok(service.answer(pin, alice, 1, 0, Duration.ZERO)); // 1000 + streak 100
-            ok(service.next(pin, host)); // reveal
-            ok(service.next(pin, host));
-            ok(service.next(pin, host)); // Q2
-            ok(service.next(pin, host)); // reveal
-            ok(service.next(pin, host)); // finished
+            ok(next(pin, host)); // reveal
+            ok(next(pin, host));
+            ok(next(pin, host)); // Q2
+            ok(next(pin, host)); // reveal
+            ok(next(pin, host)); // finished
 
             GameRoom finished = room(pin);
             assertThat(finished.phase()).isEqualTo(Phase.FINISHED);

@@ -1,5 +1,6 @@
 package dev.paraquiz.application.port.in;
 
+import dev.paraquiz.domain.Phase;
 import dev.paraquiz.domain.Result;
 import dev.paraquiz.domain.Unit;
 import java.time.Duration;
@@ -19,8 +20,11 @@ public interface GameCommands {
     /** FR-8. */
     Result<Unit> start(String pin, String hostToken);
 
-    /** Host "next" (plan §4). */
-    Result<Unit> next(String pin, String hostToken);
+    /**
+     * Host "next" (plan §4) from the screen the host sees; {@code INVALID_STATE} if the room has moved on since
+     * (review R8).
+     */
+    Result<Unit> next(String pin, String hostToken, Phase expectedPhase, int expectedQuestionIndex);
 
     /** FR-7. */
     Result<Unit> kick(String pin, String hostToken, String playerId);

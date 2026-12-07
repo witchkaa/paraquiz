@@ -29,6 +29,15 @@ final class GameFixture {
         JsonNode command(String type) {
             return socket.request(type, auth());
         }
+
+        /** host:next from the screen the host sees: {@code question | reveal | leaderboard} of {@code questionIndex}. */
+        JsonNode next(String expectedPhase, int expectedQuestionIndex) {
+            return socket.request("host:next", Map.of(
+                    "pin", pin,
+                    "hostToken", hostToken,
+                    "expectedPhase", expectedPhase,
+                    "expectedQuestionIndex", expectedQuestionIndex));
+        }
     }
 
     record Player(TestSocket socket, String playerId, String sessionToken, String pin) {

@@ -221,8 +221,8 @@ class MultiInstanceGameTest {
         assertThat(a.load(pin).phase()).isEqualTo(Phase.REVEAL);
 
         // Q1: Alice answers on A, then A goes away in the middle of the question
-        ok(a.game().next(pin, room.hostToken()));
-        ok(a.game().next(pin, room.hostToken()));
+        ok(a.game().next(pin, room.hostToken(), Phase.REVEAL, 0));
+        ok(a.game().next(pin, room.hostToken(), Phase.LEADERBOARD, 0));
         assertThat(b.load(pin).phase()).isEqualTo(Phase.QUESTION);
         clock.advanceMillis(2_000);
         ok(a.game().answer(pin, alice.playerId(), 1, 0, Duration.ZERO));
@@ -237,15 +237,15 @@ class MultiInstanceGameTest {
 
         // Q2: Alice's connection lands on B and resumes with the token A issued
         assertThat(ok(b.game().rejoin(pin, alice.sessionToken()))).isEqualTo(alice.playerId());
-        ok(b.game().next(pin, room.hostToken()));
-        ok(b.game().next(pin, room.hostToken()));
+        ok(b.game().next(pin, room.hostToken(), Phase.REVEAL, 1));
+        ok(b.game().next(pin, room.hostToken(), Phase.LEADERBOARD, 1));
         clock.advanceMillis(700);
         ok(b.game().answer(pin, carol.playerId(), 2, 2, Duration.ZERO));
         clock.advanceMillis(1_100);
         ok(b.game().answer(pin, alice.playerId(), 2, 2, Duration.ZERO));
         ok(b.game().answer(pin, bob.playerId(), 2, 0, Duration.ZERO)); // everyone answered -> reveal
         assertThat(b.load(pin).phase()).isEqualTo(Phase.REVEAL);
-        ok(b.game().next(pin, room.hostToken()));
+        ok(b.game().next(pin, room.hostToken(), Phase.REVEAL, 2));
 
         GameRoomSnapshot last = b.load(pin);
         assertThat(last.phase()).isEqualTo(Phase.FINISHED);

@@ -136,6 +136,11 @@ public final class GameRoom {
         return phase;
     }
 
+    /** The current question, {@code -1} in the lobby. */
+    public int questionIndex() {
+        return questionIndex;
+    }
+
     /** Incremented on every successful state change; the application layer uses it to detect "something changed". */
     public long version() {
         return version;
@@ -265,8 +270,17 @@ public final class GameRoom {
         return Result.ok();
     }
 
-    /** Host "next": QUESTION -> REVEAL (ends the round early), REVEAL -> LEADERBOARD or FINISHED, LEADERBOARD -> QUESTION. */
-    public Result<Unit> next() {
+    /**
+     * Host "next": QUESTION -> REVEAL (ends the round early), REVEAL -> LEADERBOARD or FINISHED, LEADERBOARD -> QUESTION.
+     *
+     * <p>The host names the screen it is looking at ({@code expectedPhase}, {@code expectedQuestionIndex}). A click that
+     * raced an auto-reveal or a deadline would otherwise advance from the state the host never saw and skip the reveal
+     * screen (FR-12, review R8), so a command for any other state is refused with {@code INVALID_STATE}.
+     */
+    public Result<Unit> next(Phase expectedPhase, int expectedQuestionIndex) {
+        if (expectedPhase != phase || expectedQuestionIndex != questionIndex) {
+            return Result.err(ErrorCode.INVALID_STATE);
+        }
         switch (phase) {
             case QUESTION -> closeRound();
             case REVEAL -> {

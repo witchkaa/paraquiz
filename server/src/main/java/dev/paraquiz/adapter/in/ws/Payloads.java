@@ -12,6 +12,9 @@ final class Payloads {
 
     record HostAuth(String pin, String hostToken) {}
 
+    /** {@code expectedPhase} is one of {@code question | reveal | leaderboard} (the schema's enum). */
+    record HostNext(String pin, String hostToken, String expectedPhase, int expectedQuestionIndex) {}
+
     record HostKick(String pin, String hostToken, String playerId) {}
 
     record PlayerJoin(String pin, String nickname) {}

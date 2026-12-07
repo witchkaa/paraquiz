@@ -16,6 +16,7 @@ import dev.paraquiz.application.GameService;
 import dev.paraquiz.application.RoomInfrastructure;
 import dev.paraquiz.application.port.in.CreatedRoom;
 import dev.paraquiz.domain.FakeClock;
+import dev.paraquiz.domain.Phase;
 import dev.paraquiz.domain.TestQuizzes;
 import dev.paraquiz.domain.quiz.Quiz;
 import java.security.SecureRandom;
@@ -113,8 +114,8 @@ class RedisAnswerLatencyTest {
             int question = q;
             total += timed(() -> players.forEach(id -> ok(game.answer(room.pin(), id, question, 0, Duration.ZERO))));
             if (q < questions - 1) {
-                ok(game.next(room.pin(), room.hostToken())); // reveal -> leaderboard
-                ok(game.next(room.pin(), room.hostToken())); // next question
+                ok(game.next(room.pin(), room.hostToken(), Phase.REVEAL, question)); // reveal -> leaderboard
+                ok(game.next(room.pin(), room.hostToken(), Phase.LEADERBOARD, question)); // next question
             }
         }
 

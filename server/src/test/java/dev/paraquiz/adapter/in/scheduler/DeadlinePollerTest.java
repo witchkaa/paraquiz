@@ -8,6 +8,7 @@ import dev.paraquiz.application.port.in.GameCommands;
 import dev.paraquiz.application.port.in.JoinedPlayer;
 import dev.paraquiz.domain.ErrorCode;
 import dev.paraquiz.domain.FakeClock;
+import dev.paraquiz.domain.Phase;
 import dev.paraquiz.domain.Result;
 import dev.paraquiz.domain.Unit;
 import java.time.Duration;
@@ -47,7 +48,7 @@ class DeadlinePollerTest {
         }
 
         @Override
-        public Result<Unit> next(String pin, String hostToken) {
+        public Result<Unit> next(String pin, String hostToken, Phase expectedPhase, int expectedQuestionIndex) {
             return Result.err(ErrorCode.INTERNAL);
         }
 

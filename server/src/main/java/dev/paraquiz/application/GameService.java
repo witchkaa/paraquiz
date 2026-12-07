@@ -10,6 +10,7 @@ import dev.paraquiz.application.port.out.RemovalReason;
 import dev.paraquiz.application.port.out.RoomBusyException;
 import dev.paraquiz.application.port.out.RoomEvent;
 import dev.paraquiz.domain.ErrorCode;
+import dev.paraquiz.domain.Phase;
 import dev.paraquiz.domain.Result;
 import dev.paraquiz.domain.Unit;
 import dev.paraquiz.domain.game.GameRoom;
@@ -112,8 +113,8 @@ public final class GameService implements GameCommands, RoomQueries {
     }
 
     @Override
-    public Result<Unit> next(String pin, String hostToken) {
-        return asHost(pin, hostToken, GameRoom::next);
+    public Result<Unit> next(String pin, String hostToken, Phase expectedPhase, int expectedQuestionIndex) {
+        return asHost(pin, hostToken, room -> room.next(expectedPhase, expectedQuestionIndex));
     }
 
     @Override
