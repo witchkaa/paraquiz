@@ -11,10 +11,25 @@
       "type": "string",
       "minLength": 16,
       "maxLength": 128
+    },
+    "expectedPhase": {
+      "type": "string",
+      "enum": [
+        "question",
+        "reveal",
+        "leaderboard"
+      ]
+    },
+    "expectedQuestionIndex": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 49
     }
   },
   "required": [
     "pin",
-    "hostToken"
+    "hostToken",
+    "expectedPhase",
+    "expectedQuestionIndex"
   ]
 }

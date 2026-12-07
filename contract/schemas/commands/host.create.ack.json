@@ -47,6 +47,7 @@
             "WRONG_QUESTION",
             "KICKED",
             "RATE_LIMITED",
+            "ROOM_BUSY",
             "INTERNAL"
           ]
         },

@@ -3,6 +3,7 @@ import {
   HostAuthPayload,
   HostCreatePayload,
   HostKickPayload,
+  HostNextPayload,
   PlayerAnswerPayload,
   PlayerJoinPayload,
   PlayerRejoinPayload,
@@ -45,6 +46,8 @@ export const ErrorCodeSchema = z.enum([
   'WRONG_QUESTION',
   'KICKED',
   'RATE_LIMITED',
+  /** the room was busy (lock not acquired in time): safe to retry with a small backoff (review R5) */
+  'ROOM_BUSY',
   'INTERNAL',
 ])
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>
@@ -222,7 +225,7 @@ export const COMMANDS = {
   'host:resume': { payload: HostAuthPayload, ack: EmptyAckSchema },
   'host:start': { payload: HostAuthPayload, ack: EmptyAckSchema },
   /** Advance: question -> reveal -> leaderboard -> next question | finished */
-  'host:next': { payload: HostAuthPayload, ack: EmptyAckSchema },
+  'host:next': { payload: HostNextPayload, ack: EmptyAckSchema },
   'host:kick': { payload: HostKickPayload, ack: EmptyAckSchema },
   'player:join': { payload: PlayerJoinPayload, ack: JoinAckSchema },
   'player:rejoin': { payload: PlayerRejoinPayload, ack: RejoinAckSchema },
@@ -273,8 +276,10 @@ export type ServerMessage =
 
 // ---- REST API (server/, prefix /api) ----
 // GET  /api/quizzes        -> QuizSummary[]
-// GET  /api/quizzes/{id}   -> Quiz (includes correct answers; host-side only)
-// POST /api/quizzes        -> body QuizInput; 201 Quiz | 400 { error: 'INVALID_PAYLOAD', issues }
+// (no GET /api/quizzes/{id}: it exposed the answer key to anyone with DevTools — review R1)
+// POST /api/quizzes        -> Content-Type: application/json, body QuizInput, header X-Host-Key when the server has
+//                             HOST_KEY set; 201 Quiz | 400 { error: 'INVALID_PAYLOAD', issues } | 401 NOT_AUTHORIZED
+//                             | 415 non-JSON | 429 RATE_LIMITED
 // GET  /api/health         -> { ok: true, instance: string }
 
 export const QuizSummarySchema = z.object({
