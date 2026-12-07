@@ -29,11 +29,7 @@ final class TestSocket implements WebSocket.Listener, AutoCloseable {
 
     static final Duration TIMEOUT = Duration.ofSeconds(5);
     private static final JsonMapper JSON = WireJson.mapper();
-    /**
-     * One HttpClient per socket, not a shared static one: on the GitHub runner every WebSocket test after a certain
-     * point failed within the same second with "Output closed", across two Spring contexts, while all of them passed
-     * on macOS and in a Linux container. A JVM-wide shared client is the only state those tests have in common.
-     */
+    /** One HttpClient per socket keeps tests isolated from each other's transport state. */
     private final HttpClient http = HttpClient.newHttpClient();
     private static final AtomicLong IPS = new AtomicLong();
 
@@ -84,8 +80,9 @@ final class TestSocket implements WebSocket.Listener, AutoCloseable {
                 JsonNode frame = JSON.readTree(text);
                 frames.add(frame);
                 if (autoPong && "sys:ping".equals(frame.path("type").stringValue(""))) {
-                    sendRaw("{\"type\":\"sys:pong\",\"payload\":{\"t\":" + frame.path("payload").path("t").longValue()
-                            + "}}");
+                    // Never block inside a Listener callback (JDK WebSocket contract): queue the pong and return.
+                    enqueueText("{\"type\":\"sys:pong\",\"payload\":{\"t\":"
+                            + frame.path("payload").path("t").longValue() + "}}");
                 }
             }
         }
@@ -108,17 +105,35 @@ final class TestSocket implements WebSocket.Listener, AutoCloseable {
 
     // ---- sending -----------------------------------------------------------------------------------------------------
 
-    synchronized void sendRaw(String text) {
+    /**
+     * Sends are chained on one future: the JDK WebSocket allows one pending send at a time, and the pong is sent from
+     * the listener thread, which must not block. The first version called {@code join()} inside {@code onText}; it
+     * passed on a 14-core laptop and broke the transport ("Output closed") on the 4-vCPU GitHub runner.
+     */
+    private CompletableFuture<?> sendChain = CompletableFuture.completedFuture(null);
+
+    private synchronized CompletableFuture<?> enqueueText(String text) {
+        sendChain = sendChain.handle((ok, error) -> null).thenCompose(ignored -> socket.sendText(text, true));
+        return sendChain;
+    }
+
+    private synchronized CompletableFuture<?> enqueueBinary(byte[] bytes) {
+        sendChain = sendChain.handle((ok, error) -> null)
+                .thenCompose(ignored -> socket.sendBinary(ByteBuffer.wrap(bytes), true));
+        return sendChain;
+    }
+
+    void sendRaw(String text) {
         try {
-            socket.sendText(text, true).orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).join();
+            enqueueText(text).orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).join();
         } catch (RuntimeException e) {
             throw new AssertionError("send failed (" + closeInfo + ", " + raw.size() + " frames received, last: "
                     + (raw.isEmpty() ? "-" : raw.getLast()) + ")", e);
         }
     }
 
-    synchronized void sendBinary(byte[] bytes) {
-        socket.sendBinary(ByteBuffer.wrap(bytes), true).orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).join();
+    void sendBinary(byte[] bytes) {
+        enqueueBinary(bytes).orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).join();
     }
 
     /** Sends a command and returns its id. */
