@@ -58,3 +58,7 @@ Real-time classroom quiz game (Kahoot-style). Read `docs/spec.md` (requirements 
   `FAILOVER=1 E2E_PORT=8080 npx playwright test e2e/failover.spec.ts` against `docker compose`. (integration)
 - **Never claim a performance number that was not measured.** NFR-4 failed on the first 1000-player run
   (p95 228 ms). Results live in `docs/loadtest/`; README numbers must link to a file there. (integration)
+- **Make the failure visible before fixing it.** CI-only WebSocket failures were first "fixed" by guessing (shared
+  HttpClient) — wrong. Logging the close reason showed the server never closed anything: the test client blocked
+  inside a JDK WebSocket listener callback, which only broke on the 4-vCPU runner. Never block in listener callbacks;
+  for flaky concurrency tests, force the interleaving (barriers) instead of hoping for it. (first GitHub CI run)
