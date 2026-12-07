@@ -3,53 +3,10 @@ import {
   Connection,
   type ConnectionStatus,
   reconnectDelay,
-  type WebSocketLike,
+  roomBusyDelay,
 } from '../src/lib/connection.ts'
+import { FakeWebSocket } from './fakeSocket.ts'
 import { hostView } from './fixtures.ts'
-
-/** Minimal in-memory stand-in for the browser WebSocket. */
-class FakeWebSocket implements WebSocketLike {
-  static instances: FakeWebSocket[] = []
-  readyState = 0
-  onopen: ((ev: Event) => void) | null = null
-  onclose: ((ev: CloseEvent) => void) | null = null
-  onerror: ((ev: Event) => void) | null = null
-  onmessage: ((ev: MessageEvent) => void) | null = null
-  readonly sent: string[] = []
-
-  constructor(readonly url: string) {
-    FakeWebSocket.instances.push(this)
-  }
-
-  send(data: string): void {
-    if (this.readyState !== 1) throw new Error('not open')
-    this.sent.push(data)
-  }
-
-  close(): void {
-    this.readyState = 3
-  }
-
-  // ---- test controls ----
-  open(): void {
-    this.readyState = 1
-    this.onopen?.(new Event('open'))
-  }
-
-  drop(): void {
-    this.readyState = 3
-    this.onclose?.(new CloseEvent('close'))
-  }
-
-  receive(frame: unknown): void {
-    const data = typeof frame === 'string' ? frame : JSON.stringify(frame)
-    this.onmessage?.(new MessageEvent('message', { data }))
-  }
-
-  frames(): Array<{ type: string; id?: number; payload: unknown }> {
-    return this.sent.map((s) => JSON.parse(s))
-  }
-}
 
 function latest(): FakeWebSocket {
   const ws = FakeWebSocket.instances.at(-1)
@@ -66,6 +23,7 @@ function connect(random = () => 0): Connection {
 }
 
 const AUTH = { pin: '123456', hostToken: 'h'.repeat(32) }
+const NEXT = { ...AUTH, expectedPhase: 'question', expectedQuestionIndex: 0 } as const
 
 describe('Connection', () => {
   let connection: Connection | null = null
@@ -108,7 +66,7 @@ describe('Connection', () => {
   it('resolves NETWORK when no ack arrives within 5 s', async () => {
     connection = connect()
     latest().open()
-    const result = connection.send('host:next', AUTH)
+    const result = connection.send('host:next', NEXT)
     vi.advanceTimersByTime(4999)
     let settled = false
     void result.then(() => {
@@ -123,7 +81,7 @@ describe('Connection', () => {
   it('ignores a late ack after the timeout', async () => {
     connection = connect()
     latest().open()
-    const result = connection.send('host:next', AUTH)
+    const result = connection.send('host:next', NEXT)
     vi.advanceTimersByTime(5000)
     const id = latest().frames()[0]?.id
     latest().receive({ type: 'ack', id, result: { ok: true } })
@@ -281,12 +239,67 @@ describe('Connection', () => {
     it('reconnects after 4.5 s of silence and replays the answer that died with the old socket', async () => {
       connection = watched()
       latest().open()
-      const ack = connection.send('host:next', AUTH)
+      const ack = connection.send('host:next', NEXT)
       vi.advanceTimersByTime(4500) // silent server: the watchdog drops the half-open socket
       expect(connection.status).toBe('reconnecting')
       expect(await ack).toEqual({ ok: false, error: 'NETWORK' })
       vi.advanceTimersByTime(250) // first reconnect attempt
       expect(FakeWebSocket.instances).toHaveLength(2)
+    })
+  })
+  describe('ROOM_BUSY retry (review R5)', () => {
+    const busy = (id: number | undefined) =>
+      latest().receive({ type: 'ack', id, result: { ok: false, error: 'ROOM_BUSY' } })
+
+    it('re-sends a busy command with a new id after the jittered backoff', async () => {
+      connection = connect(() => 0.5) // no jitter: exactly 100 ms
+      latest().open()
+      const result = connection.send('host:next', NEXT)
+      busy(latest().frames()[0]?.id)
+      await vi.advanceTimersByTimeAsync(99)
+      expect(latest().frames()).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(1)
+      const frames = latest().frames()
+      expect(frames).toHaveLength(2)
+      expect(frames[1]).toEqual({ type: 'host:next', id: expect.any(Number), payload: NEXT })
+      expect(frames[1]?.id).not.toBe(frames[0]?.id)
+      latest().receive({ type: 'ack', id: frames[1]?.id, result: { ok: true } })
+      await expect(result).resolves.toEqual({ ok: true })
+    })
+
+    it('gives up after 3 retries and returns ROOM_BUSY to the caller', async () => {
+      connection = connect(() => 0.5)
+      latest().open()
+      const result = connection.send('player:join', { pin: '123456', nickname: 'Оля' })
+      for (const wait of [100, 250, 500]) {
+        busy(latest().frames().at(-1)?.id)
+        await vi.advanceTimersByTimeAsync(wait)
+      }
+      expect(latest().frames()).toHaveLength(4)
+      busy(latest().frames().at(-1)?.id)
+      await expect(result).resolves.toEqual({ ok: false, error: 'ROOM_BUSY' })
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(latest().frames()).toHaveLength(4)
+    })
+
+    it('does not retry other errors', async () => {
+      connection = connect()
+      latest().open()
+      const result = connection.send('host:start', AUTH)
+      const id = latest().frames()[0]?.id
+      latest().receive({ type: 'ack', id, result: { ok: false, error: 'INTERNAL' } })
+      await expect(result).resolves.toEqual({ ok: false, error: 'INTERNAL' })
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(latest().frames()).toHaveLength(1)
+    })
+
+    it('spreads each delay by ±30 %', () => {
+      expect(roomBusyDelay(0, () => 0)).toBe(70)
+      expect(roomBusyDelay(0, () => 0.5)).toBe(100)
+      expect(roomBusyDelay(0, () => 1)).toBe(130)
+      expect(roomBusyDelay(1, () => 0.5)).toBe(250)
+      expect(roomBusyDelay(2, () => 0)).toBe(350)
+      expect(roomBusyDelay(2, () => 1)).toBe(650)
     })
   })
 })

@@ -17,6 +17,8 @@ import {
  * Every inbound frame is validated with the shared `ServerMessageSchema`; invalid frames are dropped.
  * On close the socket reconnects with exponential backoff (250 ms -> 5 s, plus jitter); `onOpen`
  * subscribers run on every (re)connect so the game hooks can send `host:resume` / `player:rejoin`.
+ * A command answered with `ROOM_BUSY` (the server could not take the room lock in time, so nothing was applied)
+ * is re-sent up to 3 times with jittered backoff before its result reaches the caller (review R5).
  */
 
 export type ConnectionStatus = 'connecting' | 'open' | 'reconnecting'
@@ -66,7 +68,18 @@ export const RECONNECT_MAX_MS = 5000
 /** jitter adds up to this share of the base delay */
 export const RECONNECT_JITTER = 0.2
 
+/** Base delays before re-sending a command answered with ROOM_BUSY; one retry per entry. */
+export const ROOM_BUSY_RETRY_MS = [100, 250, 500] as const
+/** each retry delay is spread by ±30 % so a classroom of phones does not retry in lockstep */
+export const ROOM_BUSY_JITTER = 0.3
+
 const OPEN = 1
+
+/** Delay before ROOM_BUSY retry `attempt` (0-based): 100 / 250 / 500 ms, each ±30 %. */
+export function roomBusyDelay(attempt: number, random: () => number = Math.random): number {
+  const base = ROOM_BUSY_RETRY_MS[Math.min(attempt, ROOM_BUSY_RETRY_MS.length - 1)] ?? 0
+  return Math.round(base * (1 + ROOM_BUSY_JITTER * (2 * random() - 1)))
+}
 
 /**
  * Delay before reconnect attempt `attempt` (0-based): 250, 500, 1000, 2000, 4000, 5000, 5000...
@@ -148,8 +161,26 @@ export class Connection {
    * Sends a command and resolves with the server's ack. Never rejects: resolves with
    * `{ ok: false, error: 'NETWORK' }` if no ack arrives within the timeout or the socket drops.
    * While disconnected the command is queued and written right after the resume hooks run.
+   * `ROOM_BUSY` is retried here (up to 3 times), so callers only see it when the room stays busy.
    */
-  send<C extends CommandType>(type: C, payload: CommandPayload<C>): Promise<CommandResult<C>> {
+  async send<C extends CommandType>(
+    type: C,
+    payload: CommandPayload<C>,
+  ): Promise<CommandResult<C>> {
+    for (let attempt = 0; ; attempt++) {
+      const result = await this.sendOnce(type, payload)
+      if (result.ok || result.error !== 'ROOM_BUSY') return result
+      if (attempt >= ROOM_BUSY_RETRY_MS.length || this.closed) return result
+      const delay = roomBusyDelay(attempt, this.random)
+      await new Promise<void>((resolve) => setTimeout(resolve, delay))
+      if (this.closed) return result
+    }
+  }
+
+  private sendOnce<C extends CommandType>(
+    type: C,
+    payload: CommandPayload<C>,
+  ): Promise<CommandResult<C>> {
     const id = this.nextId++
     const frame = JSON.stringify({ type, id, payload })
     return new Promise<CommandResult<C>>((resolve) => {

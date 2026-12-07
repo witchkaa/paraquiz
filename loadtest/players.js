@@ -32,6 +32,11 @@ const joinAck = new Trend('join_ack_ms', true)
 const sessionOk = new Rate('ws_session_ok')
 const rejected = new Counter('answers_rejected')
 const finished = new Counter('players_finished')
+const joinRetries = new Counter('join_retries')
+const joinFailed = new Counter('join_failed')
+
+/** Backoff before re-sending a join answered with ROOM_BUSY (±30 % jitter is added per attempt). */
+const JOIN_RETRY_MS = [100, 250, 500, 1000, 2000]
 
 export default function () {
   const pin = PINS[(__VU - 1) % PINS.length]
@@ -41,6 +46,7 @@ export default function () {
   const answered = {} // questionIndex -> true
   const seenQuestion = {}
   let done = false
+  let joinAttempts = 0
 
   const res = ws.connect(`${BASE}/ws`, {}, (socket) => {
     const send = (type, payload, kind) => {
@@ -48,7 +54,8 @@ export default function () {
       sent[id] = { kind, at: Date.now() }
       socket.send(JSON.stringify({ type, id, payload }))
     }
-    socket.on('open', () => send('player:join', { pin, nickname }, 'join'))
+    const join = () => send('player:join', { pin, nickname }, 'join')
+    socket.on('open', join)
     socket.on('message', (raw) => {
       const msg = JSON.parse(raw)
       if (msg.type === 'sys:ping') {
@@ -63,7 +70,17 @@ export default function () {
           if (!msg.result.ok) rejected.add(1, { error: msg.result.error })
         }
         if (req.kind === 'join' && !msg.result.ok) {
-          console.error(`join failed ${pin} ${nickname}: ${msg.result.error}`)
+          // ROOM_BUSY = the room lock was not free in time and nothing was applied: retry (review R5)
+          if (msg.result.error === 'ROOM_BUSY' && joinAttempts < JOIN_RETRY_MS.length) {
+            joinRetries.add(1)
+            const base = JOIN_RETRY_MS[joinAttempts++]
+            socket.setTimeout(join, base * (0.7 + 0.6 * Math.random()))
+            return
+          }
+          console.error(
+            `join failed ${pin} ${nickname}: ${msg.result.error} after ${joinAttempts} retries`,
+          )
+          joinFailed.add(1, { error: msg.result.error })
           socket.close()
         }
       } else if (msg.type === 'player:state') {
