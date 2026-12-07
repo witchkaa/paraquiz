@@ -108,18 +108,18 @@ class GameRoomSnapshotTest {
             game.advanceMillis(1_000);
             both(game, restored, r -> ok(r.answer(carol, 0, Q0_CORRECT, Duration.ofMillis(50)))); // last answer -> reveal
             assertThat(restored.phase()).isEqualTo(Phase.REVEAL);
-            both(game, restored, r -> ok(r.next())); // leaderboard
-            both(game, restored, r -> ok(r.next())); // question 1 (20 s)
+            both(game, restored, r -> ok(r.next(r.phase(), r.questionIndex()))); // leaderboard
+            both(game, restored, r -> ok(r.next(r.phase(), r.questionIndex()))); // question 1 (20 s)
             game.advanceMillis(2_500);
             both(game, restored, r -> ok(r.answer(alice, 1, 0, Duration.ZERO)));
             both(game, restored, r -> ok(r.answer(bob, 1, 1, Duration.ZERO)));
             game.advanceToDeadline();
             both(game, restored, r -> assertThat(r.tick()).isTrue()); // Carol never answered Q1
-            both(game, restored, r -> ok(r.next())); // leaderboard
-            both(game, restored, r -> ok(r.next())); // question 2
+            both(game, restored, r -> ok(r.next(r.phase(), r.questionIndex()))); // leaderboard
+            both(game, restored, r -> ok(r.next(r.phase(), r.questionIndex()))); // question 2
             both(game, restored, r -> ok(r.answer(alice, 2, 2, Duration.ZERO)));
-            both(game, restored, r -> ok(r.next())); // reveal
-            both(game, restored, r -> ok(r.next())); // finished
+            both(game, restored, r -> ok(r.next(r.phase(), r.questionIndex()))); // reveal
+            both(game, restored, r -> ok(r.next(r.phase(), r.questionIndex()))); // finished
             assertThat(restored.phase()).isEqualTo(Phase.FINISHED);
             assertThat(restored.analytics()).isPresent();
         }
@@ -134,7 +134,7 @@ class GameRoomSnapshotTest {
             GameRoom restored = restoreOf(game);
             String alice = game.id(0);
 
-            restored.next(); // question 2
+            ok(restored.next(Phase.LEADERBOARD, 1)); // question 2
             ok(restored.answer(alice, 2, 0, Duration.ZERO));
             AnswerResult result = restored.playerView(alice).lastResult();
             assertThat(result.streak()).isEqualTo(3);

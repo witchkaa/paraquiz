@@ -18,6 +18,7 @@ import dev.paraquiz.domain.view.PlayerQuestion;
 import dev.paraquiz.domain.view.PlayerSummary;
 import dev.paraquiz.domain.view.PlayerView;
 import dev.paraquiz.domain.view.RevealInfo;
+import java.text.Normalizer;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -30,6 +31,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
@@ -55,6 +58,9 @@ import java.util.stream.IntStream;
 public final class GameRoom {
 
     private static final int MAX_NICKNAME_LENGTH = 20;
+
+    /** Letters (by category) that render as nothing; see {@link #normaliseNickname}. */
+    private static final Set<Integer> INVISIBLE_FILLERS = Set.of(0x115F, 0x1160, 0x17B4, 0x17B5, 0x2800, 0x3164, 0xFFA0);
 
     /** Nickname order for leaderboard ties: Unicode code point order, independent of locale and UTF-16 surrogates. */
     private static final Comparator<String> CODE_POINT_ORDER = (a, b) -> {
@@ -136,6 +142,11 @@ public final class GameRoom {
         return phase;
     }
 
+    /** The current question, {@code -1} in the lobby. */
+    public int questionIndex() {
+        return questionIndex;
+    }
+
     /** Incremented on every successful state change; the application layer uses it to detect "something changed". */
     public long version() {
         return version;
@@ -158,16 +169,19 @@ public final class GameRoom {
 
     // ---- commands ---------------------------------------------------------------------------------------------------
 
-    /** FR-6: joins the lobby with a trimmed nickname, unique case-insensitively ({@link Locale#ROOT}). */
+    /**
+     * FR-6: joins the lobby with a normalised nickname ({@link #normaliseNickname}), unique case-insensitively
+     * ({@link Locale#ROOT}).
+     */
     public Result<String> join(String nickname) {
         if (phase != Phase.LOBBY) {
             return Result.err(ErrorCode.GAME_ALREADY_STARTED);
         }
-        String trimmed = nickname == null ? "" : nickname.strip();
-        int length = trimmed.codePointCount(0, trimmed.length());
-        if (length < 1 || length > MAX_NICKNAME_LENGTH) {
+        Optional<String> normalised = normaliseNickname(nickname);
+        if (normalised.isEmpty()) {
             return Result.err(ErrorCode.INVALID_PAYLOAD);
         }
+        String trimmed = normalised.get();
         String key = nicknameKey(trimmed);
         if (players.values().stream().anyMatch(p -> nicknameKey(p.nickname).equals(key))) {
             return Result.err(ErrorCode.NICKNAME_TAKEN);
@@ -195,6 +209,48 @@ public final class GameRoom {
 
     public boolean hasPlayer(String playerId) {
         return players.containsKey(playerId);
+    }
+
+    /**
+     * The connection epoch of a player: 1 after joining, +1 on every {@link #reconnect}. Empty for an unknown player.
+     *
+     * <p>Why: instances are stateless and sockets are local (ADR-0011). After a player moved to another instance, the
+     * close of the old socket on the first instance arrives in no particular order with the rejoin; the epoch tells a
+     * stale "disconnected" from a real one (review R6).
+     */
+    public OptionalLong epochOf(String playerId) {
+        Player player = players.get(playerId);
+        return player == null ? OptionalLong.empty() : OptionalLong.of(player.epoch);
+    }
+
+    /**
+     * FR-16: a player resumed on a new connection: connected, with a new epoch that the old connection does not have.
+     *
+     * @return the new epoch; empty for an unknown (kicked) player
+     */
+    public OptionalLong reconnect(String playerId) {
+        Player player = players.get(playerId);
+        if (player == null) {
+            return OptionalLong.empty();
+        }
+        player.epoch++;
+        changed();
+        setConnected(playerId, true);
+        return OptionalLong.of(player.epoch);
+    }
+
+    /**
+     * {@link #setConnected(String, boolean)} on behalf of the connection of {@code epoch}; ignored when the player has
+     * reconnected since (a newer epoch), so a late close of an old socket cannot mark an active player offline.
+     *
+     * @return true if this change ended the round
+     */
+    public boolean setConnected(String playerId, boolean connected, long epoch) {
+        Player player = players.get(playerId);
+        if (player == null || epoch < player.epoch) {
+            return false;
+        }
+        return setConnected(playerId, connected);
     }
 
     /**
@@ -265,8 +321,17 @@ public final class GameRoom {
         return Result.ok();
     }
 
-    /** Host "next": QUESTION -> REVEAL (ends the round early), REVEAL -> LEADERBOARD or FINISHED, LEADERBOARD -> QUESTION. */
-    public Result<Unit> next() {
+    /**
+     * Host "next": QUESTION -> REVEAL (ends the round early), REVEAL -> LEADERBOARD or FINISHED, LEADERBOARD -> QUESTION.
+     *
+     * <p>The host names the screen it is looking at ({@code expectedPhase}, {@code expectedQuestionIndex}). A click that
+     * raced an auto-reveal or a deadline would otherwise advance from the state the host never saw and skip the reveal
+     * screen (FR-12, review R8), so a command for any other state is refused with {@code INVALID_STATE}.
+     */
+    public Result<Unit> next(Phase expectedPhase, int expectedQuestionIndex) {
+        if (expectedPhase != phase || expectedQuestionIndex != questionIndex) {
+            return Result.err(ErrorCode.INVALID_STATE);
+        }
         switch (phase) {
             case QUESTION -> closeRound();
             case REVEAL -> {
@@ -513,6 +578,56 @@ public final class GameRoom {
         return Objects.requireNonNull(leaderboardRanks.get(playerId), "rank of a known player");
     }
 
+    /**
+     * The nickname as it is stored and shown, or empty if it is not acceptable (review R11).
+     *
+     * <ol>
+     *   <li>NFKC, so full-width and other compatibility forms collapse into the plain ones they look like;
+     *   <li>{@link String#strip()};
+     *   <li>no control, format, private-use, surrogate or line/paragraph separator characters (this covers the bidi
+     *       controls such as U+202E and zero-width characters such as U+200B), and none of the fillers that render
+     *       as nothing (Hangul fillers U+3164, U+115F, U+1160, U+FFA0, braille blank U+2800, U+17B4/U+17B5);
+     *   <li>at least one letter or digit, so a name cannot be made of spaces, marks or symbols only;
+     *   <li>1 to {@value #MAX_NICKNAME_LENGTH} code points.
+     * </ol>
+     *
+     * <p>Lookalikes from other scripts (Cyrillic "о" for Latin "o") still pass: telling them apart needs a confusables
+     * table, which is not worth it for a classroom game; the host can kick an impostor (FR-7).
+     */
+    static Optional<String> normaliseNickname(String nickname) {
+        if (nickname == null) {
+            return Optional.empty();
+        }
+        String normalised = Normalizer.normalize(nickname, Normalizer.Form.NFKC).strip();
+        int length = normalised.codePointCount(0, normalised.length());
+        if (length < 1 || length > MAX_NICKNAME_LENGTH) {
+            return Optional.empty();
+        }
+        boolean hasLetterOrDigit = false;
+        for (int i = 0; i < normalised.length(); ) {
+            int cp = normalised.codePointAt(i);
+            if (isInvisibleOrControl(cp)) {
+                return Optional.empty();
+            }
+            hasLetterOrDigit |= Character.isLetterOrDigit(cp);
+            i += Character.charCount(cp);
+        }
+        return hasLetterOrDigit ? Optional.of(normalised) : Optional.empty();
+    }
+
+    private static boolean isInvisibleOrControl(int codePoint) {
+        return switch (Character.getType(codePoint)) {
+            case Character.CONTROL,
+                    Character.FORMAT,
+                    Character.PRIVATE_USE,
+                    Character.SURROGATE,
+                    Character.UNASSIGNED,
+                    Character.LINE_SEPARATOR,
+                    Character.PARAGRAPH_SEPARATOR -> true;
+            default -> INVISIBLE_FILLERS.contains(codePoint);
+        };
+    }
+
     private static String nicknameKey(String nickname) {
         return nickname.toLowerCase(Locale.ROOT);
     }
@@ -525,12 +640,14 @@ public final class GameRoom {
         private int score;
         private int streak;
         private boolean connected;
+        private long epoch;
 
         Player(String id, String nickname) {
             this.id = id;
             this.nickname = nickname;
             this.answers = new HashMap<>();
             this.connected = true;
+            this.epoch = 1;
         }
 
         static Player from(PlayerSnapshot snapshot) {
@@ -539,11 +656,12 @@ public final class GameRoom {
             player.score = snapshot.score();
             player.streak = snapshot.streak();
             player.connected = snapshot.connected();
+            player.epoch = snapshot.epoch();
             return player;
         }
 
         PlayerSnapshot toSnapshot() {
-            return new PlayerSnapshot(id, nickname, score, streak, connected, answers);
+            return new PlayerSnapshot(id, nickname, score, streak, connected, epoch, answers);
         }
 
         PlayerSummary toSummary() {

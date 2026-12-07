@@ -11,6 +11,10 @@ paraquiz:
   # browser origins allowed to open /ws (comma separated); the dev server, the jar itself and nginx
   join-rate-limit-per-minute: ${JOIN_RATE_LIMIT_PER_MINUTE:20}
   allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000,http://localhost:8080}
+  # proxies whose X-Forwarded-For is believed (IPs / CIDRs, comma separated); empty = the TCP peer is the client (R10)
+  trusted-proxies: ${TRUSTED_PROXIES:}
+  # optional instance secret for host:create and POST /api/quizzes (ADR-0017); empty = no check
+  host-key: ${HOST_KEY:}
   ws:
     ping-interval-ms: 2000
 management:

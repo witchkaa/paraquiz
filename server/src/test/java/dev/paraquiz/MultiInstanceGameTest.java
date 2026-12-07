@@ -23,6 +23,7 @@ import dev.paraquiz.application.GameService;
 import dev.paraquiz.application.RoomInfrastructure;
 import dev.paraquiz.application.port.in.CreatedRoom;
 import dev.paraquiz.application.port.in.JoinedPlayer;
+import dev.paraquiz.application.port.in.RejoinedPlayer;
 import dev.paraquiz.application.port.out.RoomEvent;
 import dev.paraquiz.domain.FakeClock;
 import dev.paraquiz.domain.Phase;
@@ -42,6 +43,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -202,7 +204,7 @@ class MultiInstanceGameTest {
      * Q2: Alice rejoins on B with the session token A issued; everyone answers on B; the game finishes on B.
      */
     static Outcome play(Node a, Node b, FakeClock clock, Probe probe) throws Exception {
-        CreatedRoom room = ok(a.game().createRoom(QUIZ.id()));
+        CreatedRoom room = ok(a.game().createRoom(QUIZ.id(), Optional.empty(), "198.51.100.9"));
         String pin = room.pin();
         JoinedPlayer alice = ok(a.game().join(pin, "Alice", "198.51.100.1"));
         JoinedPlayer bob = ok(b.game().join(pin, "Bob", "198.51.100.2"));
@@ -221,8 +223,8 @@ class MultiInstanceGameTest {
         assertThat(a.load(pin).phase()).isEqualTo(Phase.REVEAL);
 
         // Q1: Alice answers on A, then A goes away in the middle of the question
-        ok(a.game().next(pin, room.hostToken()));
-        ok(a.game().next(pin, room.hostToken()));
+        ok(a.game().next(pin, room.hostToken(), Phase.REVEAL, 0));
+        ok(a.game().next(pin, room.hostToken(), Phase.LEADERBOARD, 0));
         assertThat(b.load(pin).phase()).isEqualTo(Phase.QUESTION);
         clock.advanceMillis(2_000);
         ok(a.game().answer(pin, alice.playerId(), 1, 0, Duration.ZERO));
@@ -236,16 +238,16 @@ class MultiInstanceGameTest {
         assertThat(b.load(pin).phase()).isEqualTo(Phase.REVEAL);
 
         // Q2: Alice's connection lands on B and resumes with the token A issued
-        assertThat(ok(b.game().rejoin(pin, alice.sessionToken()))).isEqualTo(alice.playerId());
-        ok(b.game().next(pin, room.hostToken()));
-        ok(b.game().next(pin, room.hostToken()));
+        assertThat(ok(b.game().rejoin(pin, alice.sessionToken())).playerId()).isEqualTo(alice.playerId());
+        ok(b.game().next(pin, room.hostToken(), Phase.REVEAL, 1));
+        ok(b.game().next(pin, room.hostToken(), Phase.LEADERBOARD, 1));
         clock.advanceMillis(700);
         ok(b.game().answer(pin, carol.playerId(), 2, 2, Duration.ZERO));
         clock.advanceMillis(1_100);
         ok(b.game().answer(pin, alice.playerId(), 2, 2, Duration.ZERO));
         ok(b.game().answer(pin, bob.playerId(), 2, 0, Duration.ZERO)); // everyone answered -> reveal
         assertThat(b.load(pin).phase()).isEqualTo(Phase.REVEAL);
-        ok(b.game().next(pin, room.hostToken()));
+        ok(b.game().next(pin, room.hostToken(), Phase.REVEAL, 2));
 
         GameRoomSnapshot last = b.load(pin);
         assertThat(last.phase()).isEqualTo(Phase.FINISHED);
@@ -346,6 +348,48 @@ class MultiInstanceGameTest {
                     .map(event -> ((RoomEvent.RoomChanged) event).snapshot())
                     .reduce((first, second) -> second)
                     .orElseThrow();
+        }
+    }
+
+    /**
+     * Review R6: a phone switches networks. The new socket lands on B and rejoins; only then does A notice that the old
+     * socket closed. A has no local connection of the player left, so it reports a disconnect, with the epoch the old
+     * socket was bound with. That stale disconnect must not mark the active player offline, or the next round would
+     * auto-reveal without waiting for them (FR-11).
+     */
+    @Nested
+    class FR16ALateCloseOnTheOldInstance {
+
+        @Test
+        void doesNotMarkThePlayerWhoRejoinedOnTheOtherInstanceOffline() {
+            CreatedRoom room = ok(instanceA.game().createRoom(QUIZ.id(), Optional.empty(), "198.51.100.9"));
+            String pin = room.pin();
+            JoinedPlayer alice = ok(instanceA.game().join(pin, "Alice", "198.51.100.1"));
+            JoinedPlayer bob = ok(instanceA.game().join(pin, "Bob", "198.51.100.2"));
+
+            RejoinedPlayer moved = ok(instanceB.game().rejoin(pin, alice.sessionToken()));
+            assertThat(moved.epoch()).isGreaterThan(alice.epoch());
+
+            ok(instanceA.game().setConnected(pin, alice.playerId(), false, alice.epoch())); // the late close on A
+            assertThat(connected(pin, "Alice")).isTrue();
+
+            // the game goes on: Bob answering alone does not close the round while Alice is still thinking
+            ok(instanceB.game().start(pin, room.hostToken()));
+            ok(instanceB.game().answer(pin, bob.playerId(), 0, 1, Duration.ZERO));
+            assertThat(instanceB.load(pin).phase()).isEqualTo(Phase.QUESTION);
+
+            // the close of the socket that is current does count
+            ok(instanceB.game().setConnected(pin, alice.playerId(), false, moved.epoch()));
+            assertThat(connected(pin, "Alice")).isFalse();
+            assertThat(instanceB.load(pin).phase()).isEqualTo(Phase.REVEAL); // now everyone connected has answered
+        }
+
+        private boolean connected(String pin, String nickname) {
+            return instanceB.load(pin).players().stream()
+                    .filter(p -> p.nickname().equals(nickname))
+                    .findFirst()
+                    .orElseThrow()
+                    .connected();
         }
     }
 }

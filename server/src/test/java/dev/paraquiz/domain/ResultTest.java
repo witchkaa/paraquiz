@@ -44,6 +44,6 @@ class ResultTest {
                 .containsExactlyInAnyOrder(
                         "INVALID_PAYLOAD", "QUIZ_NOT_FOUND", "ROOM_NOT_FOUND", "ROOM_FULL", "GAME_ALREADY_STARTED",
                         "NICKNAME_TAKEN", "NOT_AUTHORIZED", "INVALID_STATE", "NO_PLAYERS", "ALREADY_ANSWERED",
-                        "TOO_LATE", "WRONG_QUESTION", "KICKED", "RATE_LIMITED", "INTERNAL");
+                        "TOO_LATE", "WRONG_QUESTION", "KICKED", "RATE_LIMITED", "ROOM_BUSY", "INTERNAL");
     }
 }

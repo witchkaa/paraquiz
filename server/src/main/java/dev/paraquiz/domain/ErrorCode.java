@@ -19,5 +19,7 @@ public enum ErrorCode {
     WRONG_QUESTION,
     KICKED,
     RATE_LIMITED,
+    /** The room lock was not acquired in time; safe to retry with a small backoff (review R5). */
+    ROOM_BUSY,
     INTERNAL
 }

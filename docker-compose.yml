@@ -4,7 +4,17 @@
 services:
   redis:
     image: redis:8-alpine
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    # noeviction: when full, writes fail loudly instead of Redis silently dropping live rooms (review R4)
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - noeviction
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 2s
@@ -19,6 +29,8 @@ services:
       ALLOWED_ORIGINS: http://localhost:8080
       JOIN_RATE_LIMIT_PER_MINUTE: ${JOIN_RATE_LIMIT_PER_MINUTE:-20}
       DATA_DIR: /data/quizzes
+      # only nginx (inside the compose network) may tell the server who the client is (review R10)
+      TRUSTED_PROXIES: 172.28.0.0/16
     volumes:
       - quizzes:/data
     depends_on:
@@ -35,6 +47,7 @@ services:
       ALLOWED_ORIGINS: http://localhost:8080
       JOIN_RATE_LIMIT_PER_MINUTE: ${JOIN_RATE_LIMIT_PER_MINUTE:-20}
       DATA_DIR: /data/quizzes
+      TRUSTED_PROXIES: 172.28.0.0/16
 
   nginx:
     image: nginx:1.29-alpine
@@ -46,3 +59,10 @@ services:
 
 volumes:
   quizzes:
+
+# A fixed subnet, so TRUSTED_PROXIES can name it: the servers believe X-Forwarded-For only from this network.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16

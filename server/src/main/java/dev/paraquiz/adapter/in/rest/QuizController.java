@@ -11,6 +11,7 @@ import dev.paraquiz.application.port.in.QuizDraft;
 import dev.paraquiz.application.port.in.QuizQueries;
 import dev.paraquiz.domain.ErrorCode;
 import dev.paraquiz.domain.Result;
+import dev.paraquiz.domain.Unit;
 import dev.paraquiz.domain.quiz.Question;
 import dev.paraquiz.domain.quiz.Quiz;
 import java.io.IOException;
@@ -19,11 +20,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.core.JacksonException;
@@ -42,6 +47,9 @@ public class QuizController {
     /** A quiz of 50 questions with maximum-length texts is ~25 KB; anything far beyond is not a quiz. */
     static final int MAX_BODY_BYTES = 100 * 1024;
 
+    /** Carries the instance's host key (ADR-0017). */
+    static final String HOST_KEY_HEADER = "X-Host-Key";
+
     private final QuizQueries queries;
     private final QuizCommands commands;
     private final JsonMapper mapper;
@@ -58,18 +66,27 @@ public class QuizController {
         return queries.listQuizzes().stream().map(QuizSummary::of).toList();
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<Object> get(@PathVariable String id) {
-        return switch (queries.getQuiz(id)) {
-            case Result.Ok<Quiz>(Quiz quiz) -> ResponseEntity.ok(QuizBody.of(quiz));
-            case Result.Err<Quiz>(ErrorCode code) -> ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(Map.of("error", code.name()));
-        };
-    }
-
-    /** Reads the body itself, so an oversized upload is cut off after {@link #MAX_BODY_BYTES} instead of buffered. */
+    /**
+     * Reads the body itself, so an oversized upload is cut off after {@link #MAX_BODY_BYTES} instead of buffered.
+     * Without {@code X-Host-Key} matching {@code HOST_KEY} (when set): 401 {@code {"error":"NOT_AUTHORIZED"}}, before
+     * the body is read (ADR-0017).
+     */
     @PostMapping
-    public ResponseEntity<Object> create(InputStream body) throws IOException {
+    public ResponseEntity<Object> create(
+            @RequestHeader(name = HOST_KEY_HEADER, required = false) String hostKey,
+            HttpServletRequest request,
+            InputStream body)
+            throws IOException {
+        if (!isJson(request.getContentType())) {
+            // a cross-site form or no-cors fetch can only send text/plain and friends (review R4, CSRF)
+            return invalid(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                    new Issue("invalid_type", List.of(), "Content-Type must be application/json"));
+        }
+        // the remote address is the client's own; behind a trusted proxy the config's filter has put it there (R10)
+        if (commands.admitCreation(Optional.ofNullable(hostKey), request.getRemoteAddr())
+                instanceof Result.Err<Unit>(ErrorCode code)) {
+            return refused(code);
+        }
         byte[] bytes = body.readNBytes(MAX_BODY_BYTES + 1);
         if (bytes.length > MAX_BODY_BYTES) {
             return invalid(HttpStatus.CONTENT_TOO_LARGE, new Issue("too_big", List.of(), "body exceeds 100 KB"));
@@ -136,6 +153,27 @@ public class QuizController {
             }
         }
         return questions;
+    }
+
+    static boolean isJson(String contentType) {
+        if (contentType == null) {
+            return false;
+        }
+        try {
+            return MediaType.APPLICATION_JSON.equalsTypeAndSubtype(MediaType.parseMediaType(contentType));
+        } catch (InvalidMediaTypeException malformed) {
+            return false;
+        }
+    }
+
+    /** A refusal that is not about the body: {@code {"error": CODE}} with the matching status. */
+    private static ResponseEntity<Object> refused(ErrorCode code) {
+        HttpStatus status = switch (code) {
+            case NOT_AUTHORIZED -> HttpStatus.UNAUTHORIZED;
+            case RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
+            default -> HttpStatus.BAD_REQUEST;
+        };
+        return ResponseEntity.status(status).body(Map.of("error", code.name()));
     }
 
     private static ResponseEntity<Object> invalid(HttpStatus status, Issue issue) {

@@ -23,6 +23,7 @@ import dev.paraquiz.domain.TestQuizzes;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -89,7 +90,7 @@ class RedisAdaptersConfigTest {
         List<RoomEvent> events = new CopyOnWriteArrayList<>();
         rooms.events().subscribe(events::add);
 
-        CreatedRoom room = ok(game.createRoom(TestQuizzes.sample().id()));
+        CreatedRoom room = ok(game.createRoom(TestQuizzes.sample().id(), Optional.empty(), "10.0.0.1"));
         ok(game.join(room.pin(), "Alice", "203.0.113.7"));
         ok(game.start(room.pin(), room.hostToken()));
 

@@ -95,11 +95,11 @@ class GameSocketIntegrationTest {
             assertThat(ann.answer(0, 1).get("error").stringValue()).isEqualTo("INVALID_STATE");
 
             hostMark = host.socket().mark();
-            assertThat(ok(host.command("host:next"))).isTrue();
+            assertThat(ok(host.next("reveal", 0))).isTrue();
             host.socket().awaitState(hostMark, "host:state", phase("leaderboard"));
 
             hostMark = host.socket().mark();
-            assertThat(ok(host.command("host:next"))).isTrue();
+            assertThat(ok(host.next("leaderboard", 0))).isTrue();
             host.socket().awaitState(hostMark, "host:state", p -> p.get("questionIndex").intValue() == 1);
 
             hostMark = host.socket().mark();
@@ -110,7 +110,7 @@ class GameSocketIntegrationTest {
 
             hostMark = host.socket().mark();
             int bobMark = bob.socket().mark();
-            assertThat(ok(host.command("host:next"))).isTrue();
+            assertThat(ok(host.next("reveal", 1))).isTrue();
             JsonNode finished = host.socket().awaitState(hostMark, "host:state", phase("finished"));
             assertThat(finished.get("analytics").get("participants").intValue()).isEqualTo(3);
             assertThat(finished.get("leaderboard").get(0).get("nickname").stringValue()).isEqualTo("Ann");
