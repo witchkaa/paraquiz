@@ -20,6 +20,8 @@ const ROOMS = Number(opt.rooms)
 const PLAYERS = Number(opt.players)
 const wsUrl = `${opt.base.replace(/^http/, 'ws')}/ws`
 mkdirSync(new URL('./out/', import.meta.url), { recursive: true })
+const BUSY_RETRY_MS = [100, 250, 500]
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function pickQuiz() {
   if (opt.quiz) return opt.quiz
@@ -46,14 +48,28 @@ function hostConnection() {
   return {
     opened,
     on: (l) => listeners.add(l),
-    send: (type, payload) =>
-      new Promise((res) => {
-        const id = nextId++
-        pending.set(id, res)
-        ws.send(JSON.stringify({ type, id, payload }))
-      }),
+    send: async (type, payload) => {
+      // ROOM_BUSY means nothing was applied: retry with jittered backoff (review R5)
+      for (let attempt = 0; ; attempt++) {
+        const result = await new Promise((res) => {
+          const id = nextId++
+          pending.set(id, res)
+          ws.send(JSON.stringify({ type, id, payload }))
+        })
+        if (result.ok || result.error !== 'ROOM_BUSY' || attempt >= BUSY_RETRY_MS.length)
+          return result
+        await sleep(BUSY_RETRY_MS[attempt] * (0.7 + 0.6 * Math.random()))
+      }
+    },
     close: () => ws.close(),
   }
+}
+
+/** Every room's PIN, expected and current player count, printed when the join phase times out. */
+function roomCounts(rooms) {
+  return rooms
+    .map((r) => `room ${r.index} pin ${r.pin}: ${r.players()}/${r.expected} players`)
+    .join('\n')
 }
 
 async function runRoom(quizId, index, expected, metrics) {
@@ -80,10 +96,28 @@ async function runRoom(quizId, index, expected, metrics) {
     }
     return view
   }
+  // host:next names the screen it advances from; a stale one gets INVALID_STATE (review R8)
+  const next = async () => {
+    const res = await conn.send('host:next', {
+      ...auth,
+      expectedPhase: view.phase,
+      expectedQuestionIndex: view.questionIndex,
+    })
+    // the waitFor after it times out if the room really did not move
+    if (!res.ok) console.warn(`room ${index}: host:next from ${view.phase}: ${res.error}`)
+  }
   return {
+    index,
     pin: created.pin,
-    async play() {
-      await waitFor((v) => v.players.length >= expected, Number(opt['join-timeout']) * 1000)
+    expected,
+    players: () => view?.players.length ?? 0,
+    async play(allRooms) {
+      try {
+        await waitFor((v) => v.players.length >= expected, Number(opt['join-timeout']) * 1000)
+      } catch (e) {
+        console.error(`join timeout in room ${index}. Player counts:\n${roomCounts(allRooms)}`)
+        throw e
+      }
       metrics.joined += view.players.length
       const startAck = await conn.send('host:start', auth)
       if (!startAck.ok) throw new Error(`host:start failed: ${startAck.error}`)
@@ -97,15 +131,15 @@ async function runRoom(quizId, index, expected, metrics) {
           players: v.players.length,
           revealAfterMs: view.serverNow - v.question.startedAt,
         })
-        await new Promise((r) => setTimeout(r, 1000))
-        await conn.send('host:next', auth) // reveal -> leaderboard (or finished)
+        await sleep(1000)
+        await next() // reveal -> leaderboard (or finished)
         const after = await waitFor(
           (x) => x.phase === 'leaderboard' || x.phase === 'finished',
           30_000,
         )
         if (after.phase === 'finished') break
-        await new Promise((r) => setTimeout(r, 1000))
-        await conn.send('host:next', auth) // leaderboard -> next question
+        await sleep(1000)
+        await next() // leaderboard -> next question
         await waitFor((x) => x.phase === 'question', 30_000)
       }
       metrics.finishedRooms += 1
@@ -137,7 +171,7 @@ for (let i = 0; i < ROOMS; i++)
   )
 writeFileSync(new URL('./out/pins.json', import.meta.url), JSON.stringify(rooms.map((r) => r.pin)))
 console.log(`created ${ROOMS} rooms: ${rooms.map((r) => r.pin).join(', ')} — start k6 now`)
-await Promise.all(rooms.map((r) => r.play()))
+await Promise.all(rooms.map((r) => r.play(rooms)))
 metrics.finishedAt = new Date().toISOString()
 writeFileSync(new URL('./out/host-metrics.json', import.meta.url), JSON.stringify(metrics, null, 2))
 console.log(

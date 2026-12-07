@@ -1,6 +1,7 @@
 package dev.paraquiz.config;
 
 import dev.paraquiz.application.GameService;
+import dev.paraquiz.application.HostKey;
 import dev.paraquiz.application.QuizService;
 import dev.paraquiz.application.RoomInfrastructure;
 import dev.paraquiz.application.port.out.DeadlineScheduler;
@@ -54,12 +55,20 @@ public class DomainConfig {
             RoomInfrastructure rooms,
             InstantSource clock,
             RandomGenerator pinRandom,
-            @Value("${paraquiz.max-players-per-room:1000}") int maxPlayersPerRoom) {
-        return new GameService(quizzes, rooms, clock, pinRandom, () -> UUID.randomUUID().toString(), maxPlayersPerRoom);
+            @Value("${paraquiz.max-players-per-room:1000}") int maxPlayersPerRoom,
+            HostKey hostKey) {
+        return new GameService(
+                quizzes, rooms, clock, pinRandom, () -> UUID.randomUUID().toString(), maxPlayersPerRoom, hostKey);
     }
 
     @Bean
-    QuizService quizService(QuizRepository quizzes, InstantSource clock) {
-        return new QuizService(quizzes, clock, () -> UUID.randomUUID().toString());
+    QuizService quizService(QuizRepository quizzes, InstantSource clock, HostKey hostKey, JoinRateLimiter limiter) {
+        return new QuizService(quizzes, clock, () -> UUID.randomUUID().toString(), hostKey, limiter);
+    }
+
+    /** {@code paraquiz.host-key} ({@code HOST_KEY}); empty (the default) disables the check (ADR-0017). */
+    @Bean
+    HostKey hostKey(@Value("${paraquiz.host-key:}") String hostKey) {
+        return HostKey.of(hostKey);
     }
 }

@@ -98,8 +98,8 @@ class RedisRoomStoreTest {
 
             Consumer<GameRoom> rest = room -> {
                 ok(room.answer(game.id(0), 1, 1, Duration.ZERO)); // Alice, last connected player -> reveal
-                ok(room.next()); // leaderboard
-                ok(room.next()); // Q2
+                ok(room.next(room.phase(), room.questionIndex())); // leaderboard
+                ok(room.next(room.phase(), room.questionIndex())); // Q2
                 ok(room.answer(game.id(1), 2, 2, Duration.ZERO));
             };
             game.advanceMillis(500);

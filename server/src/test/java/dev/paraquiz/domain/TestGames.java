@@ -40,8 +40,13 @@ public final class TestGames {
             ok(answer(player, questionIndex, choice, compensation));
         }
 
+        /** host:next for the screen the host sees now (the current phase and question). */
+        public Result<Unit> next() {
+            return room.next(room.phase(), room.questionIndex());
+        }
+
         public void nextOk() {
-            ok(room.next());
+            ok(next());
         }
 
         /** reveal -> leaderboard -> next question (two host:next presses). */

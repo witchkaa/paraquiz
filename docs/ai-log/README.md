@@ -12,5 +12,6 @@
 | [04](04-wave2-java-core.md) | Хвиля 2: порт тестів у JUnit → Java-ядро ∥ web v2 | 3 субагенти в 2 worktrees |
 | [05](05-wave3-adapters.md) | Хвиля 3: WebSocket/REST ∥ Redis + failover | 2 субагенти в 2 worktrees |
 | [06](06-integration-load-failover.md) | Інтеграція: e2e, k6 (до/після оптимізації), справжній failover | оркестратор |
+| [07](07-review-panel.md) | Панель рев'ю (3 агенти) → виправлення (2 агенти паралельно) → повторні виміри | 5 субагентів |
 
 Сирі структуровані звіти агентів — у [`raw/`](raw/).

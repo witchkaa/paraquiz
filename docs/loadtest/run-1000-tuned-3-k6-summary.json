@@ -1,0 +1,131 @@
+{
+    "metrics": {
+        "checks": {
+            "passes": 1000,
+            "fails": 0,
+            "value": 1
+        },
+        "answer_ack_ms": {
+            "p(95)": 7,
+            "avg": 3.4725,
+            "min": 1,
+            "med": 3,
+            "max": 56,
+            "p(90)": 5,
+            "thresholds": {
+                "p(95)<150": false
+            }
+        },
+        "ws_session_ok": {
+            "passes": 1000,
+            "fails": 0,
+            "thresholds": {
+                "rate>0.99": false
+            },
+            "value": 1
+        },
+        "data_sent": {
+            "count": 1918388,
+            "rate": 52978.34742038033
+        },
+        "iterations": {
+            "count": 1000,
+            "rate": 27.616075277983562
+        },
+        "players_finished": {
+            "count": 1000,
+            "rate": 27.616075277983562
+        },
+        "ws_connecting": {
+            "avg": 186.43852666400022,
+            "min": 19.631208,
+            "med": 233.2900835,
+            "max": 302.800625,
+            "p(90)": 278.493433,
+            "p(95)": 284.84222674999995
+        },
+        "vus": {
+            "value": 1000,
+            "min": 1000,
+            "max": 1000
+        },
+        "question_fanout_ms": {
+            "avg": 9.725666666666667,
+            "min": 2,
+            "med": 9,
+            "max": 29,
+            "p(90)": 17,
+            "p(95)": 18,
+            "thresholds": {
+                "p(95)<500": false
+            }
+        },
+        "vus_max": {
+            "value": 1000,
+            "min": 1000,
+            "max": 1000
+        },
+        "ws_msgs_received": {
+            "count": 50985,
+            "rate": 1408.005598047992
+        },
+        "join_ack_ms": {
+            "med": 386.5,
+            "max": 940,
+            "p(90)": 692,
+            "p(95)": 777,
+            "avg": 390.981,
+            "min": 10
+        },
+        "ws_sessions": {
+            "count": 1000,
+            "rate": 27.616075277983562
+        },
+        "ws_msgs_sent": {
+            "rate": 718.2665019050744,
+            "count": 26009
+        },
+        "answers_rejected": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count<10": false
+            }
+        },
+        "data_received": {
+            "count": 14700614,
+            "rate": 405973.26285657904
+        },
+        "iteration_duration": {
+            "avg": 36147.660128411015,
+            "min": 36079.446391,
+            "med": 36148.125808,
+            "max": 36207.931891,
+            "p(90)": 36181.5574116,
+            "p(95)": 36188.4262452
+        },
+        "ws_session_duration": {
+            "avg": 36147.470553751016,
+            "min": 36079.379641,
+            "med": 36147.9777655,
+            "max": 36207.862933,
+            "p(90)": 36181.4965699,
+            "p(95)": 36187.7958181
+        }
+    },
+    "root_group": {
+        "groups": {},
+        "checks": {
+                "upgraded to websocket": {
+                    "name": "upgraded to websocket",
+                    "path": "::upgraded to websocket",
+                    "id": "ea032bfc35c67fa01825b46608464e43",
+                    "passes": 1000,
+                    "fails": 0
+                }
+            },
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e"
+    }
+}

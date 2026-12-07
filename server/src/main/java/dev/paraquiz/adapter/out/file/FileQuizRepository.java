@@ -33,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>Writes go to a temporary file in the same directory and are then moved over the target atomically, so a reader
  * (or a crash) never sees half a file. Ids that are not safe file names are treated as unknown, which also closes
- * path traversal through {@code GET /api/quizzes/{id}} and {@code host:create}.
+ * path traversal through {@code host:create}.
  */
 public final class FileQuizRepository implements QuizRepository {
 

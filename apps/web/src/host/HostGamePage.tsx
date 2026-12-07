@@ -65,11 +65,22 @@ export function HostGamePage() {
         />
       )}
       {view?.phase === 'question' && (
-        <HostQuestion view={view} receivedAt={game.receivedAt} onNext={() => void game.next()} />
+        <HostQuestion
+          view={view}
+          receivedAt={game.receivedAt}
+          onNext={() => void game.next()}
+          nextDisabled={game.nextPending}
+        />
       )}
-      {view?.phase === 'reveal' && <HostReveal view={view} onNext={() => void game.next()} />}
+      {view?.phase === 'reveal' && (
+        <HostReveal view={view} onNext={() => void game.next()} nextDisabled={game.nextPending} />
+      )}
       {view?.phase === 'leaderboard' && (
-        <HostLeaderboard view={view} onNext={() => void game.next()} />
+        <HostLeaderboard
+          view={view}
+          onNext={() => void game.next()}
+          nextDisabled={game.nextPending}
+        />
       )}
       {view?.phase === 'finished' && <HostFinished view={view} />}
     </main>

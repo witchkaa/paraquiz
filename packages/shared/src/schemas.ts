@@ -55,15 +55,35 @@ export const QuizSchema = QuizInputSchema.extend({
 
 // ---- Socket command payloads (client -> server) ----
 
-export const HostCreatePayload = z.object({ quizId: z.string().min(1) })
+/** hostKey is required only when the server runs with HOST_KEY set (ADR-0017). */
+export const HostCreatePayload = z.object({
+  quizId: z.string().min(1),
+  hostKey: z.string().min(1).max(200).optional(),
+})
 export const HostAuthPayload = z.object({ pin: PinSchema, hostToken: TokenSchema })
 export const HostKickPayload = HostAuthPayload.extend({ playerId: z.string().min(1) })
+/**
+ * host:next names the screen the host is looking at. A click that raced an auto-reveal or a deadline
+ * is then rejected with INVALID_STATE instead of skipping the reveal screen (review R8).
+ */
+export const HostNextPayload = HostAuthPayload.extend({
+  expectedPhase: z.enum(['question', 'reveal', 'leaderboard']),
+  expectedQuestionIndex: z
+    .number()
+    .int()
+    .min(0)
+    .max(LIMITS.maxQuestions - 1),
+})
 
 export const PlayerJoinPayload = z.object({ pin: PinSchema, nickname: NicknameSchema })
 export const PlayerRejoinPayload = z.object({ pin: PinSchema, sessionToken: TokenSchema })
 export const PlayerAnswerPayload = z.object({
   pin: PinSchema,
-  questionIndex: z.number().int().min(0),
+  questionIndex: z
+    .number()
+    .int()
+    .min(0)
+    .max(LIMITS.maxQuestions - 1),
   choiceIndex: z
     .number()
     .int()
@@ -76,6 +96,7 @@ export type QuizInput = z.infer<typeof QuizInputSchema>
 export type Quiz = z.infer<typeof QuizSchema>
 export type HostCreate = z.infer<typeof HostCreatePayload>
 export type HostAuth = z.infer<typeof HostAuthPayload>
+export type HostNext = z.infer<typeof HostNextPayload>
 export type HostKick = z.infer<typeof HostKickPayload>
 export type PlayerJoin = z.infer<typeof PlayerJoinPayload>
 export type PlayerRejoin = z.infer<typeof PlayerRejoinPayload>

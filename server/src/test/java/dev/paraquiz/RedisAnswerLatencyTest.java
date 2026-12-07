@@ -16,6 +16,7 @@ import dev.paraquiz.application.GameService;
 import dev.paraquiz.application.RoomInfrastructure;
 import dev.paraquiz.application.port.in.CreatedRoom;
 import dev.paraquiz.domain.FakeClock;
+import dev.paraquiz.domain.Phase;
 import dev.paraquiz.domain.TestQuizzes;
 import dev.paraquiz.domain.quiz.Quiz;
 import java.security.SecureRandom;
@@ -24,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.LongSupplier;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -80,7 +82,7 @@ class RedisAnswerLatencyTest {
     void fiveHundredAnswersInOneBigRoom() {
         Quiz quiz = TestQuizzes.of(1);
         GameService game = service(quiz, new FakeClock());
-        CreatedRoom room = ok(game.createRoom(quiz.id()));
+        CreatedRoom room = ok(game.createRoom(quiz.id(), Optional.empty(), "10.0.0.1"));
         List<String> players = new ArrayList<>();
         long joinNanos = timed(() -> {
             for (int i = 0; i < ANSWERS; i++) {
@@ -101,7 +103,7 @@ class RedisAnswerLatencyTest {
         int questions = ANSWERS / playersCount;
         Quiz quiz = TestQuizzes.of(questions);
         GameService game = service(quiz, new FakeClock());
-        CreatedRoom room = ok(game.createRoom(quiz.id()));
+        CreatedRoom room = ok(game.createRoom(quiz.id(), Optional.empty(), "10.0.0.1"));
         List<String> players = new ArrayList<>();
         for (int i = 0; i < playersCount; i++) {
             players.add(ok(game.join(room.pin(), "P" + i, "10.0.1." + i)).playerId());
@@ -113,8 +115,8 @@ class RedisAnswerLatencyTest {
             int question = q;
             total += timed(() -> players.forEach(id -> ok(game.answer(room.pin(), id, question, 0, Duration.ZERO))));
             if (q < questions - 1) {
-                ok(game.next(room.pin(), room.hostToken())); // reveal -> leaderboard
-                ok(game.next(room.pin(), room.hostToken())); // next question
+                ok(game.next(room.pin(), room.hostToken(), Phase.REVEAL, question)); // reveal -> leaderboard
+                ok(game.next(room.pin(), room.hostToken(), Phase.LEADERBOARD, question)); // next question
             }
         }
 

@@ -116,22 +116,22 @@ class ContractTest {
 
         // leaderboard -> question 2 (one player does not answer) -> host ends it early -> finished
         hostMark = host.socket().mark();
-        host.command("host:next");
+        host.next("reveal", 0);
         host.socket().awaitState(hostMark, "host:state", phase("leaderboard"));
         hostMark = host.socket().mark();
-        host.command("host:next");
+        host.next("leaderboard", 0);
         host.socket().awaitState(hostMark, "host:state", phase("question"));
         assertThat(ok(ann.answer(0, 1))).isFalse(); // WRONG_QUESTION
         ann.answer(1, 2);
         bob2.answer(1, 0);
         hostMark = host.socket().mark();
-        host.command("host:next");
+        host.next("question", 1);
         host.socket().awaitState(hostMark, "host:state", phase("reveal"));
         hostMark = host.socket().mark();
-        host.command("host:next");
+        host.next("reveal", 1);
         JsonNode finished = host.socket().awaitState(hostMark, "host:state", phase("finished"));
         assertThat(finished.get("analytics").isObject()).isTrue();
-        assertThat(ok(host.command("host:next"))).isFalse(); // INVALID_STATE
+        assertThat(host.next("reveal", 1).get("error").stringValue()).isEqualTo("INVALID_STATE");
 
         // every frame, every socket
         Set<String> seenTypes = new HashSet<>();
