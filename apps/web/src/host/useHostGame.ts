@@ -11,7 +11,10 @@ export interface HostGame {
   error: string | null
   /** true when this tab has no hostToken for the PIN, so it cannot control the room */
   unauthorized: boolean
+  /** true while a host:next is on the wire: the "Далі" button is disabled meanwhile (review R8) */
+  nextPending: boolean
   start: () => Promise<void>
+  /** advances from the screen in `view`; a click that raced the server (stale screen) is ignored */
   next: () => Promise<void>
   kick: (playerId: string) => Promise<void>
   clearError: () => void
@@ -24,8 +27,12 @@ export function useHostGame(pin: string): HostGame {
   })
   const [error, setError] = useState<string | null>(null)
   const [unauthorized, setUnauthorized] = useState(false)
+  const [nextPending, setNextPending] = useState(false)
+  const nextInFlight = useRef(false)
   const pinRef = useRef(pin)
   pinRef.current = pin
+  const viewRef = useRef<HostView | null>(null)
+  viewRef.current = state.view
 
   useEffect(() => {
     const connection = getConnection()
@@ -74,15 +81,44 @@ export function useHostGame(pin: string): HostGame {
     () => run((hostToken) => send('host:start', { pin, hostToken })),
     [run, pin],
   )
-  const next = useCallback(
-    () => run((hostToken) => send('host:next', { pin, hostToken })),
-    [run, pin],
-  )
+  const next = useCallback(async () => {
+    const view = viewRef.current
+    if (nextInFlight.current || !view) return
+    const expectedPhase = view.phase
+    if (
+      expectedPhase !== 'question' &&
+      expectedPhase !== 'reveal' &&
+      expectedPhase !== 'leaderboard'
+    )
+      return
+    const hostToken = getHostToken(pin)
+    if (!hostToken) {
+      setError(errorMessage('NOT_AUTHORIZED'))
+      return
+    }
+    nextInFlight.current = true
+    setNextPending(true)
+    try {
+      const res = await send('host:next', {
+        pin,
+        hostToken,
+        expectedPhase,
+        expectedQuestionIndex: view.questionIndex,
+      })
+      // INVALID_STATE = the room already left this screen (auto-reveal, deadline, a double click);
+      // the snapshot that moved it is on its way, so there is nothing to tell the host.
+      if (res.ok || res.error === 'INVALID_STATE') setError(null)
+      else setError(errorMessage(res.error))
+    } finally {
+      nextInFlight.current = false
+      setNextPending(false)
+    }
+  }, [pin])
   const kick = useCallback(
     (playerId: string) => run((hostToken) => send('host:kick', { pin, hostToken, playerId })),
     [run, pin],
   )
   const clearError = useCallback(() => setError(null), [])
 
-  return { ...state, error, unauthorized, start, next, kick, clearError }
+  return { ...state, error, unauthorized, nextPending, start, next, kick, clearError }
 }

@@ -79,13 +79,18 @@ function QuestionHeader({ view }: { view: HostView }) {
   )
 }
 
-interface QuestionProps {
-  view: HostView
-  receivedAt: number
+interface NextProps {
   onNext: () => void
+  /** true while the previous "Далі" is still on the wire (review R8) */
+  nextDisabled?: boolean
 }
 
-export function HostQuestion({ view, receivedAt, onNext }: QuestionProps) {
+interface QuestionProps extends NextProps {
+  view: HostView
+  receivedAt: number
+}
+
+export function HostQuestion({ view, receivedAt, onNext, nextDisabled = false }: QuestionProps) {
   const q = view.question
   if (!q) return null
   return (
@@ -99,7 +104,13 @@ export function HostQuestion({ view, receivedAt, onNext }: QuestionProps) {
         <p className="answered" data-testid="answered-count">
           Відповіли {view.answeredCount}/{view.players.length}
         </p>
-        <button type="button" className="btn btn--secondary" data-testid="next" onClick={onNext}>
+        <button
+          type="button"
+          className="btn btn--secondary"
+          data-testid="next"
+          disabled={nextDisabled}
+          onClick={onNext}
+        >
           Далі
         </button>
       </div>
@@ -136,7 +147,7 @@ function ChoiceTiles({ choices, correctIndex }: { choices: string[]; correctInde
   )
 }
 
-export function HostReveal({ view, onNext }: { view: HostView; onNext: () => void }) {
+export function HostReveal({ view, onNext, nextDisabled = false }: NextProps & { view: HostView }) {
   const q = view.question
   const reveal = view.reveal
   if (!q || !reveal) return null
@@ -174,6 +185,7 @@ export function HostReveal({ view, onNext }: { view: HostView; onNext: () => voi
           type="button"
           className="btn btn--primary btn--big"
           data-testid="next"
+          disabled={nextDisabled}
           onClick={onNext}
         >
           Далі
@@ -183,7 +195,11 @@ export function HostReveal({ view, onNext }: { view: HostView; onNext: () => voi
   )
 }
 
-export function HostLeaderboard({ view, onNext }: { view: HostView; onNext: () => void }) {
+export function HostLeaderboard({
+  view,
+  onNext,
+  nextDisabled = false,
+}: NextProps & { view: HostView }) {
   const isLast = view.questionIndex + 1 >= view.totalQuestions
   return (
     <section className="host-leaderboard">
@@ -198,6 +214,7 @@ export function HostLeaderboard({ view, onNext }: { view: HostView; onNext: () =
           type="button"
           className="btn btn--primary btn--big"
           data-testid="next"
+          disabled={nextDisabled}
           onClick={onNext}
         >
           {isLast ? 'До фіналу' : 'Далі'}
